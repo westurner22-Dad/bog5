@@ -154,3 +154,19 @@ test('Gulpwell and Tally Brisk stat blocks and boss scene are ready to open, not
   assert.ok(inSettlement(hall));
   assert.equal(atGuildHall(hall), false);
 });
+
+test('board hooks are capital-flavored, not Thimbleby, and stay short side jobs', () => {
+  for (const q of BOARD_QUESTS) {
+    assert.match(q.place, /Teslandia/, q.id);
+    assert.doesNotMatch(q.place, /Thimbleby/);
+    assert.doesNotMatch((q.hook + ' ' + q.pitch + ' ' + q.writeIn), /Thimbleby|counting hall|Harold.?s urn/i, q.id);
+    assert.ok(q.nights === 1 || q.nights === 2, q.id);
+  }
+  for (const sc of BOARD_SCENES) {
+    const prose = (sc.prose || []).join(' ');
+    assert.match(prose, /Teslandia|capital|guild|Bazaar|market|well/i, sc.id);
+    assert.doesNotMatch(prose, /Stay in Thimbleby|pending melt-down/);
+    assert.doesNotMatch(sc.next || '', /counting hall|Harold.?s urn/i);
+  }
+  assert.equal(SIDE_QUEST_CAP, 2);
+});
