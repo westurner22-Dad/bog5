@@ -21,7 +21,7 @@
 //                                           P3-1: set a free-text (or battle write-in) DC on that night's scale
 //                                           (v3: 6/11/16 from Night 38; nights 8–37 stay 9/14/19; nights 1–7 stay 10/15/20),
 //                                           logged with a reason. --do/--slot override the auto-mapped 5e action on a battle write-in.
-//   award <n> [--hoard 0-4] [--coin cp] [--items a,b] --why "..."   GM loot, applied in tonight's batch (Need/Greed or stash)
+//   award <n> [--hoard 0-4] [--board n] [--coin cp] [--items a,b] --why "..."   GM loot, applied in tonight's batch (Need/Greed or stash)
 //   lootmode <n> needgreed|party            how tonight's batch splits items (coin always splits evenly)
 //   link <uid> <pid> | unlink <uid>         P3-4: map a Google account (Firebase uid) to a seat
 //   quests                                  side-quest board (hooks found, status, next scene id)
@@ -192,8 +192,8 @@ const C = {
     say(`${pid}: "${e.text}" → ${e.writeIn?.do || e.mapped?.do || 'check'} ${e.check.skill} ${e.dcCall.word} (DC ${e.dcCall.dc}) · ${e.dcCall.why}`);
   },
   async award() {
-    const plan = readJ(`plan-${n}.json`); const spec = {}; if (opt('hoard')) spec.hoard = opt('hoard'); if (opt('coin')) spec.coin = +opt('coin'); if (opt('items')) spec.items = opt('items').split(',').map(k => k.trim()).filter(Boolean).map(k => k.endsWith('?') ? { ...SH.instOf(k.slice(0, -1)).inst, unid: true } : SH.instOf(k).inst);
-    if (!Object.keys(spec).length) throw new Error('--hoard, --coin or --items'); const why = opt('why'); if (!why || why.length < 4) throw new Error('--why "where it came from"');
+    const plan = readJ(`plan-${n}.json`); const spec = {}; if (opt('hoard')) spec.hoard = opt('hoard'); if (opt('board')) spec.board = Math.max(1, Math.min(4, +opt('board') || 1)); if (opt('coin')) spec.coin = +opt('coin'); if (opt('items')) spec.items = opt('items').split(',').map(k => k.trim()).filter(Boolean).map(k => k.endsWith('?') ? { ...SH.instOf(k.slice(0, -1)).inst, unid: true } : SH.instOf(k).inst);
+    if (!Object.keys(spec).length) throw new Error('--hoard, --board, --coin or --items'); const why = opt('why'); if (!why || why.length < 4) throw new Error('--why "where it came from"');
     if ((spec.items || []).some(i => i.id === 'keepsake')) throw new Error('keepsakes are never loot');
     (plan.awards = plan.awards || []).push({ spec, why, at: NOW }); writeJ(`plan-${n}.json`, plan); say(`award queued for night ${n}: ${JSON.stringify(spec)} (${why})`);
   },

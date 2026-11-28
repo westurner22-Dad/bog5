@@ -26,11 +26,11 @@ test('main quest is recovered Harold\'s urn, always listed until urn_recovered',
   assert.equal(currentMissions({ flags: { urn_recovered: true } }, hall).main.status, 'done');
 });
 
-test('Teslandia board has 6-8 short side quests with hooks, DCs, rewards, and scenes', () => {
-  assert.ok(BOARD_QUESTS.length >= 6 && BOARD_QUESTS.length <= 8);
+test('Teslandia board has short side quests and five battle jobs with hooks, DCs, rewards, and scenes', () => {
+  assert.ok(BOARD_QUESTS.length >= 6 && BOARD_QUESTS.length <= 10);
   for (const q of BOARD_QUESTS) {
     assert.ok(q.hook && q.pitch && q.writeIn && q.reward);
-    assert.ok(q.nights === 1 || q.nights === 2, q.id);
+    assert.ok(q.nights === 1 || q.nights === 2 || (q.battle && q.nights === 3), q.id);
     assert.ok(['Easy', 'Medium', 'Hard'].includes(q.word), q.id);
     assert.ok([9, 14, 19].includes(q.dc), q.id + ' authored on the v2 scale');
     assert.ok(BOARD_SCENES.some(s => s.id === q.scenes[0]), q.id);
@@ -160,7 +160,7 @@ test('board hooks are capital-flavored, not Thimbleby, and stay short side jobs'
     assert.match(q.place, /Teslandia/, q.id);
     assert.doesNotMatch(q.place, /Thimbleby/);
     assert.doesNotMatch((q.hook + ' ' + q.pitch + ' ' + q.writeIn), /Thimbleby|counting hall|Harold.?s urn/i, q.id);
-    assert.ok(q.nights === 1 || q.nights === 2, q.id);
+    assert.ok(q.nights === 1 || q.nights === 2 || (q.battle && q.nights === 3), q.id);
   }
   for (const sc of BOARD_SCENES) {
     const prose = (sc.prose || []).join(' ');

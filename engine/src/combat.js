@@ -355,6 +355,11 @@ function inDirectorFight(g) {
 // Log replay of those nights is patch-based and stays valid either way. New casts apply the rider from Night 51 on.
 export const SPELL_THEN_NIGHT = 51;
 const spellThenOn = g => ((g.state.meta?.night) || 0) >= SPELL_THEN_NIGHT;
+// Wes, Nov 28 2026: from Night 55 on, a won battle pays 50% more XP. Nights 54 and earlier (every fight so far)
+// keep the plain total. Gated on the night being resolved, like the spell riders above; log replay is patch-based and unchanged.
+export const BATTLE_XP_BOOST_NIGHT = 55;
+export const BATTLE_XP_BOOST = 1.5;
+export const battleXpBoostOn = g => ((g.state.meta?.night) || 0) >= BATTLE_XP_BOOST_NIGHT;
 
 function applySaveBurst(g, T, { center, radius = 5, save, dc, dice, type, half = false, why, evoker = false, cantrip = false }) {
   const origin = center && C(g, center.uid); if (!origin) return;
@@ -564,8 +569,8 @@ function finish(g, outcome) {
     // recover half the spent ammunition after the fight (SRD Ammunition property)
     for (const [cid, by] of Object.entries(e.ammoSpent || {})) for (const [id, n] of Object.entries(by)) { const back = Math.floor(n / 2); if (!back) continue; const inv = g.state.chars[cid].inventory; const idx = inv.findIndex(i => i.id === id); if (idx >= 0) g.set(['chars', cid, 'inventory', idx, 'qty'], inv[idx].qty + back); say(g, `${g.state.chars[cid].name} recovers ${back} ${(back === 1 ? id.replace(/s$/, '') : id).replace(/_/g, ' ')}.`); }
     if (outcome === 'victory') {
-      const xp = side(g, 'foe').reduce((a, f) => a + (f.xp || 0), 0); const party = g.state.party.order.length ? g.state.party.order : side(g, 'party').map(p => p.cid); const each = Math.floor(xp / party.length);
-      for (const cid of party) g.set(['chars', cid, 'xp'], g.state.chars[cid].xp + each); g.set(['encounter', 'xpAwarded'], each); say(g, `Victory: ${xp} XP, ${each} each.`);
+      const base = side(g, 'foe').reduce((a, f) => a + (f.xp || 0), 0); const boost = battleXpBoostOn(g); const xp = boost ? Math.floor(base * BATTLE_XP_BOOST) : base; const party = g.state.party.order.length ? g.state.party.order : side(g, 'party').map(p => p.cid); const each = Math.floor(xp / party.length);
+      for (const cid of party) g.set(['chars', cid, 'xp'], g.state.chars[cid].xp + each); g.set(['encounter', 'xpAwarded'], each); say(g, `Victory: ${xp} XP, ${each} each${boost ? ` (${base} XP plus the guild\u2019s 50% battle bonus)` : ''}.`);
     }
     for (const p of side(g, 'party')) { remEff(g, p, x => ['dodge', 'reckless', 'sap', 'slow', 'vex', 'help', 'shield_spell', 'guiding_bolt_adv'].includes(x.id)); }
   });

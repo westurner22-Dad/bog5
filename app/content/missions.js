@@ -17,33 +17,172 @@ export const MAIN_QUEST = {
   writeIn: "Scout the counting hall from the square and look for a way at Harold's urn in Gulpwell's office before it is melted down.",
 };
 
+// Guild battle jobs (Wes, Nov 28 2026): five board quests that each end in a fight under the Night 20 combat rules
+// (10-ft squares, enemy AC Easy 8 / Medium 10 / Hard 13, attack bonuses floor at +0, one round per lock).
+// Night 1 is a short prep scene (three skill moves, 25 XP on a success) whose resolve starts the fight; the next night
+// plays round 1, and a new night follows each round until it ends. Foes are SRD templates with name overlays, sized for the
+// 4-hero level-3 party (about 2 to 3 rounds). A win pays the foes' XP (+50% guild battle bonus from Night 55 on, see
+// engine BATTLE_XP_BOOST), the foes' purses, a guild bounty, and two rolls on the engine's BOARD_TABLE (low-level enchanted gear).
+export const BATTLE_JOB_BOARD_ROLLS = 2;
+export const BATTLE_JOB_ROUNDS = 6; // continuation scenes available per fight (the GM opens the next one each night)
+const bounty = cp => ({ coin: cp, who: 'party', why: 'guild bounty' });
+const PARTY_POS = [[2, 3], [2, 4], [2, 5], [1, 4]];
+export const BATTLE_JOBS = {
+  melt_day: {
+    prep: { time: 'Evening', bg: 'city',
+      prose: ['The guild assay annex keeps the seized plate in a strongroom behind one night door and one night clerk, and at dawn the melt crew lights the furnace. Someone on the capital market has noticed how thin the night watch is. A foreman who used to work the furnace has been seen counting the annex windows.',
+        'Tonight is for getting the annex ready. The fight, if it comes, starts at first light, in the stacks between the strongroom and the furnace yard.'],
+      quote: { who: 'The assay annex night clerk', text: '\u201cThe plate is condemned, the door is locked, and the watch is me. I would like very much for that to change.\u201d' },
+      moves: [
+        { id: 'watch', label: 'Watch the annex windows from across the street', skill: 'perception', hint: 'See who has been counting windows.', edge: 'the crew has been seen casing the windows' },
+        { id: 'rekey', label: 'Re-pin the strongroom lock so a copied key will not turn', skill: 'sleight_of_hand', hint: 'A good lock costs a thief a minute.', edge: 'the strongroom lock was re-pinned' },
+        { id: 'clerk', label: 'Talk the night clerk into leaving every lamp lit', skill: 'persuasion', hint: 'Thieves hate a bright room.', edge: 'the annex lamps are all lit' },
+      ] },
+    fight: { name: 'The Melt Day', place: 'Teslandia \u00b7 the guild assay annex', bg: 'city', time: 'Dawn',
+      map: { w: 12, h: 9, terrain: { '5,2': 'difficult', '5,6': 'difficult' } },
+      foes: [
+        { monster: 'tough', name: 'Foreman Garrow', pos: [7, 4], uid: 'garrow', defeatText: 'Foreman Garrow sits down hard on a crate of condemned spoons and puts his hands up.' },
+        { monster: 'scout', name: 'Furnace-Yard Lookout', pos: [8, 2], uid: 'lookout', defeatText: 'The lookout comes down off the gantry a good deal faster than she went up.' },
+        { monster: 'bandit', name: 'Crew Hand', pos: [6, 3], uid: 'hand1', defeatText: 'The crew hand drops his sack of spoons and runs out of ideas.' },
+        { monster: 'bandit', name: 'Crew Hand', pos: [6, 5], uid: 'hand2', defeatText: 'The second crew hand sits on his sack and lets the guild have the rest.' } ],
+      opening: ['It is first light at the guild assay annex, and the crew came in through the furnace yard instead of the night door. Foreman Garrow is at the strongroom with his crew, and a lookout has taken the gantry over the stacks.',
+        'It is a short, ugly fight in a room that smells of hot lead. Set where you move, what you do, and a standing order for when things go wrong.'],
+      quote: { who: 'Foreman Garrow', text: '\u201cIt is going in the melt anyway. We are only moving the melt a little to the left.\u201d' },
+      victory: 'The crew is bound with assay twine, the plate stays in the strongroom, and the annex clerks hold a very small celebration with the lamps still lit.' },
+    xp: 250, bountyCp: 1000,
+    hook: 'Someone has been counting the windows of the guild assay annex, and seized plate melts at dawn.',
+    pitch: 'Stand watch over the seized plate in the annex the night before the melt, and stop whoever comes for it.',
+    writeIn: "I'll take the annex watch job: guard the seized plate the night before the melt and stop whoever comes for it.",
+    place: 'Teslandia \u00b7 the guild assay annex' },
+  hold_marks: {
+    prep: { time: 'Afternoon', bg: 'city',
+      prose: ['Someone is chalking official-looking hold-marks on honest wagons in the guild yard, and two grain carters have already lost a week to a hold that no clerk ever wrote. The marks are good. The hand behind them is better than anyone in the yard likes.',
+        'Tonight is for working out whose hand it is and which of the yard guards is taking money to look away. The forger is expected back at dusk tomorrow, and the guards will be with him.'],
+      quote: { who: 'A guild yard carter', text: '\u201cThe chalk says hold. The clerk says he never wrote it. The wagon says nothing, and it is my wagon.\u201d' },
+      moves: [
+        { id: 'hand', label: 'Compare the chalk marks against the guild stamp book', skill: 'investigation', hint: 'A forger has habits.', edge: 'the forger\u2019s hand is known' },
+        { id: 'guard', label: 'Watch the yard guards and see which one is not looking', skill: 'insight', hint: 'Bought men look away on a schedule.', edge: 'the bought guards are marked' },
+        { id: 'loft', label: 'Spend the night in the wagon-loft, quiet and out of sight', skill: 'stealth', hint: 'See the forger come in before the forger sees you.', edge: 'the party holds the wagon-loft' },
+      ] },
+    fight: { name: 'False Hold-Marks', place: 'Teslandia \u00b7 the guild yard', bg: 'city', time: 'Dusk',
+      map: { w: 12, h: 9, terrain: { '4,2': 'wall', '4,6': 'wall', '7,7': 'difficult' } },
+      foes: [
+        { monster: 'spy', name: 'The Chalk Hand', pos: [8, 4], uid: 'chalk', tactics: { flee: true }, defeatText: 'The Chalk Hand drops the chalk, then the ledger, then the act, and sits down in the yard.' },
+        { monster: 'guard', name: 'Bought Guard', pos: [6, 3], uid: 'guard1', defeatText: 'The bought guard takes off his badge and hands it over like a man returning a coat.' },
+        { monster: 'guard', name: 'Bought Guard', pos: [6, 5], uid: 'guard2', defeatText: 'The second bought guard decides this is not worth what he was paid.' },
+        { monster: 'bandit', name: 'Yard Hand', pos: [7, 2], uid: 'yard1', defeatText: 'The yard hand leaves his chalk bucket where it fell.' } ],
+      opening: ['Dusk settles on the guild yard, and the forger came in the way the yard guards were paid to let him. The Chalk Hand stands among the wagons with a ledger under one arm, two bought guards in front of him and a yard hand with a bucket behind.',
+        'It is a fight between hay carts and chalk dust. Set where you move, what you do, and a standing order for when things go wrong.'],
+      quote: { who: 'The Chalk Hand', text: '\u201cIt is a perfectly valid hold. I wrote it myself, for a good reason, which is money.\u201d' },
+      victory: 'The Chalk Hand and the bought guards are in the yard cells before the lamps are lit, and the carters get their wagons and an apology in the same breath.' },
+    xp: 275, bountyCp: 1000,
+    hook: 'Someone is chalking official hold-marks on honest wagons in the guild yard, and the yard guards are not looking.',
+    pitch: 'Find the forger and the guards who look away, then catch them in the yard when they come back.',
+    writeIn: "I'll take the hold-marks job: find the forger in the guild yard and catch him when he comes back.",
+    place: 'Teslandia \u00b7 the guild yard' },
+  day_book: {
+    prep: { time: 'Afternoon', bg: 'city',
+      prose: ['A clerk\u2019s day-book walked out of the guild annex last week and has been seen since, a long way from its shelf, apparently under its own power. The annex keeps a back stack of old filing armor and enchanted letter-openers from a clerk-mage\u2019s tidy-up spell, and every one of them has the same bad habit now: they guard whatever they are standing next to.',
+        'Tonight is for tracking the day-book to the annex\u2019s dusty back stacks and working out what the tidy-up spell actually did. The stacks come alive after the last bell tomorrow.'],
+      quote: { who: 'A guild annex clerk', text: '\u201cThe tidy-up spell was only meant to put things back. Nobody told it where \u2018back\u2019 was.\u201d' },
+      moves: [
+        { id: 'ward', label: 'Read the half-faded tidy-up ward on the stack door', skill: 'arcana', hint: 'Old clerk magic is mostly bureaucracy.', edge: 'the tidy-up ward has been read' },
+        { id: 'ink', label: 'Follow the ink trail the day-book left across the annex floor', skill: 'investigation', hint: 'A book leaves a trail.', edge: 'the ink trail leads straight to the stacks' },
+        { id: 'prop', label: 'Wedge the stack door so it opens inward, quietly', skill: 'athletics', hint: 'Go in under your own terms.', edge: 'the stack door is wedged open' },
+      ] },
+    fight: { name: 'The Walking Day-Book', place: 'Teslandia \u00b7 the guild annex back stacks', bg: 'city', time: 'Evening',
+      map: { w: 12, h: 9, terrain: { '5,1': 'wall', '5,2': 'wall', '5,6': 'wall', '5,7': 'wall', '8,4': 'difficult' } },
+      foes: [
+        { monster: 'animated_armor', name: 'The Clerk-Armor', pos: [8, 3], uid: 'clerkarmor', defeatText: 'The Clerk-Armor folds up with a long clerical sigh, and a day-book slides out from under its breastplate.' },
+        { monster: 'animated_flying_sword', name: 'Letter-Opener', pos: [7, 5], uid: 'opener', defeatText: 'The letter-opener clatters to the floor, unopened to the last.' },
+        { monster: 'homunculus', name: 'Pen-Wiper', pos: [9, 5], uid: 'penwiper', defeatText: 'The pen-wiper goes still, mid-flap, on top of the day-book.' } ],
+      opening: ['The back stacks of the guild annex come alive after the last bell. A suit of filing armor stands over a day-book that is plainly trying to leave, a letter-opener hovers with the air of a very small guard, and an ink-stained homunculus the clerks call the pen-wiper keeps flapping between them.',
+        'It is a fight in the aisles, between shelves that do not want to be knocked over. Set where you move, what you do, and a standing order for when things go wrong.'],
+      quote: { who: 'The Clerk-Armor', text: '\u201cNO ONE LEAVES WITH A DAY-BOOK THAT HAS NOT BEEN SIGNED OUT.\u201d' },
+      victory: 'The day-book is home on its shelf, the stack door is shut, and the clerks have already begun to form a committee about the tidy-up spell.' },
+    xp: 260, bountyCp: 800,
+    hook: 'A clerk\u2019s day-book has walked out of the guild annex and its old filing armor is guarding it.',
+    pitch: 'Follow the day-book to the annex\u2019s back stacks and take it back from whatever the tidy-up spell woke up.',
+    writeIn: "I'll take the day-book job: follow the walking day-book to the annex stacks and take it back.",
+    place: 'Teslandia \u00b7 the guild annex' },
+  cellar_rats: {
+    prep: { time: 'Afternoon', bg: 'underground',
+      prose: ['Three stall cellars under the Guildhall Bazaar have lost their stock in a week, and the stall-keepers say the cellars are full of scratching. The Bazaar steward would like it dealt with before the next market day, quietly, because customers dislike the word \u201cspider\u201d.',
+        'Tonight is for working out what is actually down there, and how to get a party of four and a lot of barrels into the cellar without bringing the Bazaar down on everyone.'],
+      quote: { who: 'The Bazaar steward', text: '\u201cThere is a small matter below the stalls. Small is the word I would like you to keep using.\u201d' },
+      moves: [
+        { id: 'webs', label: 'Read the webbing and the droppings at the cellar stair', skill: 'nature', hint: 'Tell how many, and how big.', edge: 'the nest has been read' },
+        { id: 'barrels', label: 'Shift the stacked barrels so the cellar stair opens wide', skill: 'athletics', hint: 'More room to swing a weapon.', edge: 'the cellar stair is cleared' },
+        { id: 'scratch', label: 'Follow the scratching through the cellars with a shuttered lantern', skill: 'perception', hint: 'It should lead to the nest.', edge: 'the nest has been found' },
+      ] },
+    fight: { name: 'Something Under the Bazaar', place: 'Teslandia \u00b7 the Bazaar cellars', bg: 'underground', time: 'Night',
+      map: { w: 12, h: 9, terrain: { '5,3': 'difficult', '5,5': 'difficult', '6,1': 'wall', '6,7': 'wall' } },
+      foes: [
+        { monster: 'giant_spider', name: 'The Cellar Spider', pos: [8, 4], uid: 'spider', defeatText: 'The cellar spider curls up under a barrel with a last, offended click.' },
+        { monster: 'giant_rat', name: 'Cellar Rat', pos: [6, 3], uid: 'rat1', defeatText: 'The first cellar rat bolts for the wall and does not make it.' },
+        { monster: 'giant_rat', name: 'Cellar Rat', pos: [6, 5], uid: 'rat2', defeatText: 'The second cellar rat goes the way of the first.' },
+        { monster: 'giant_rat', name: 'Cellar Rat', pos: [7, 6], uid: 'rat3', defeatText: 'The last cellar rat gives up and looks very much like a rat that wanted to be somewhere else.' } ],
+      opening: ['The Bazaar cellars are low and cold and full of stacked barrels. A big spider has webbed the far arch, and three rats the size of dogs are doing the thing rats do when something larger is in charge.',
+        'It is a fight between barrels and webs, in the dark. Set where you move, what you do, and a standing order for when things go wrong.'],
+      quote: { who: 'The Bazaar steward (from the top of the stair)', text: '\u201cKeep it down. The stalls are open above you.\u201d' },
+      victory: 'The cellars are clear, the barrels are back upright, and the steward is already telling the stalls it was a leaky pipe.' },
+    xp: 275, bountyCp: 1200,
+    hook: 'Three Bazaar cellars have lost their stock, and the stall-keepers say the cellars are full of scratching.',
+    pitch: 'Clear whatever is nesting under the Guildhall Bazaar before the next market day, and keep the word spider out of it.',
+    writeIn: "I'll take the Bazaar cellar job: clear whatever is nesting under the Guildhall Bazaar before market day.",
+    place: 'Teslandia \u00b7 the Bazaar cellars' },
+  grain_wagons: {
+    prep: { time: 'Morning', bg: 'forest',
+      prose: ['Three guild grain wagons were stopped on the grain road a mile outside Teslandia\u2019s walls and politely relieved of their grain. The raiders left a receipt, which is how the guild knows they are goblins. The guild wants the next convoy to arrive, and the raiders to be stopped, in that order.',
+        'Tonight is for riding the wagons out, picking where the road is narrow, and calming the draft horses. The raiders will come at the narrow point at dawn.'],
+      quote: { who: 'The guild wagon-master', text: '\u201cThe receipt says \u2018free trade\u2019. I would like to meet the goblin who thinks the road is free.\u201d' },
+      moves: [
+        { id: 'horses', label: 'Calm the draft horses and park the wagons crosswise', skill: 'animal_handling', hint: 'A wagon-wall is a very good wall.', edge: 'the wagons are parked crosswise' },
+        { id: 'road', label: 'Read the road for the narrow point where raiders would wait', skill: 'survival', hint: 'Goblins are not original.', edge: 'the ambush point is known' },
+        { id: 'line', label: 'Talk the wagoneers into holding the line instead of running', skill: 'persuasion', hint: 'A brave carter is worth three guards.', edge: 'the wagoneers will hold the line' },
+      ] },
+    fight: { name: 'The Grain Wagons', place: 'Teslandia \u00b7 the grain road outside the walls', bg: 'forest', time: 'Dawn',
+      map: { w: 12, h: 9, terrain: { '4,3': 'difficult', '4,5': 'difficult', '6,0': 'wall', '6,8': 'wall' } },
+      foes: [
+        { monster: 'goblin_boss', name: 'Boss Snagtooth', pos: [8, 4], uid: 'snagtooth', defeatText: 'Boss Snagtooth throws down his receipt book and takes cover behind a grain sack.' },
+        { monster: 'goblin_warrior', name: 'Wagon Raider', pos: [6, 3], uid: 'raider1', defeatText: 'The first wagon raider goes over the hedge head first.' },
+        { monster: 'goblin_warrior', name: 'Wagon Raider', pos: [6, 5], uid: 'raider2', defeatText: 'The second wagon raider decides the free-trade business was not for him.' },
+        { monster: 'goblin_warrior', name: 'Wagon Raider', pos: [7, 6], uid: 'raider3', defeatText: 'The third wagon raider drops his sack of grain and is not seen again.' } ],
+      opening: ['Dawn on the grain road, a mile out from the capital\u2019s walls. The goblins came out of the hedge at the narrow bend: Boss Snagtooth in the road with a receipt book in one hand and a short sword in the other, and three raiders on either side with sacks and slings.',
+        'It is a fight around a pair of wagons, on a road with a hedge on both sides. Set where you move, what you do, and a standing order for when things go wrong.'],
+      quote: { who: 'Boss Snagtooth', text: '\u201cNothing personal. It is only a toll, and we are the toll.\u201d' },
+      victory: 'The grain gets through to Teslandia, the goblins get a long walk with a guild escort, and the wagon-master gets his receipt book back, to everyone\u2019s irritation.' },
+    xp: 350, bountyCp: 1500,
+    hook: 'Goblin raiders are stopping guild grain wagons a mile outside the capital and leaving receipts.',
+    pitch: 'Escort the next grain convoy out of Teslandia and stop the raiders at the narrow bend of the road.',
+    writeIn: "I'll take the grain road job: escort the next convoy out of Teslandia and stop the raiders at the narrow bend.",
+    place: 'Teslandia \u00b7 the grain road outside the walls' },
+};
+const BATTLE_ORDER = ['melt_day', 'hold_marks', 'day_book', 'cellar_rats', 'grain_wagons'];
+// base XP of a fight and the +50% guild bonus, split four ways (what each hero banks on a win)
+export const battleXpEach = (base, heroes = 4) => Math.floor(Math.floor(base * 1.5) / heroes);
+
 // Short 1–2 night jobs for the Teslandia guild board. Authored DCs use the v2 numbers (9/14/19);
 // applyDcScale remaps them when a scene is opened (v3: Easy 6 / Medium 11 / Hard 16 from Night 38 on).
 export const BOARD_QUESTS = [
+  ...BATTLE_ORDER.map(id => { const j = BATTLE_JOBS[id]; const t = { melt_day: 'The Melt Day', hold_marks: 'False Hold-Marks', day_book: 'The Walking Day-Book', cellar_rats: 'Something Under the Bazaar', grain_wagons: 'The Grain Wagons' }[id];
+    const gp = j.bountyCp / 100;
+    return { id, title: t, nights: 3, span: 'about 3 nights (a prep night, then the fight)', battle: true, place: j.place, hook: j.hook, pitch: j.pitch,
+      skill: j.prep.moves[0].skill, dc: 14, word: 'Medium', xp: j.xp, bountyCp: j.bountyCp,
+      reward: `a battle \u00b7 ${battleXpEach(j.xp)} XP each (incl. +50%) \u00b7 ${gp} gp each \u00b7 ${BATTLE_JOB_BOARD_ROLLS} rolls on the guild gear table`,
+      writeIn: j.writeIn, needs: 'guild_hall', scenes: [`q_board_${id}`, ...Array.from({ length: BATTLE_JOB_ROUNDS }, (_, i) => `q_board_${id}_f${i + 1}`)] }; }),
   { id: 'late_hours', title: 'Office Hours', nights: 1, place: 'Teslandia \u00b7 a tavern near the guild hall',
     hook: 'A junior guild clerk will talk about the Bazaar if someone buys the next round.',
     pitch: 'Learn when Tally Brisk keeps the guild store, and when the Teslandia board is posted.',
     skill: 'persuasion', dc: 14, word: 'Medium', reward: '25 XP and a clear read on store hours',
     writeIn: "I'll buy a junior guild clerk a drink and learn when Tally keeps the guild store, and when the board is posted.",
     needs: 'guild_hall', scenes: ['q_board_late_hours'] },
-  { id: 'melt_day', title: 'The Melt Day', nights: 2, place: 'Teslandia \u00b7 the guild assay annex',
-    hook: 'Someone in the annex keeps the schedule for seized plate at the capital assay.',
-    pitch: 'Find out when the guild assay is due to melt a lot of seized plate, so a friend of the hall is not surprised.',
-    skill: 'investigation', dc: 14, word: 'Medium', reward: '25 XP and the assay day',
-    writeIn: "I'll ask around the guild assay annex and find out when seized plate is scheduled to go to the melt.",
-    needs: 'guild_hall', scenes: ['q_board_melt_day'] },
   { id: 'short_weights', title: 'Short Weights', nights: 1, place: 'Teslandia \u00b7 the market',
     hook: 'A baker on the capital market swears the guild\'s grain weights come up light.',
     pitch: 'Check the guild\'s grain weights against an honest measure and see who has been shorting the sacks.',
     skill: 'investigation', dc: 14, word: 'Medium', reward: '25 XP and 2 gp',
     writeIn: "I'll check the baker's complaint that the guild's grain weights come up light.",
     needs: 'guild_hall', scenes: ['q_board_short_weights'] },
-  { id: 'hold_marks', title: 'False Hold-Marks', nights: 2, place: 'Teslandia \u00b7 the guild yard',
-    hook: 'Someone is chalking official-looking hold-marks on honest wagons in the guild yard.',
-    pitch: 'Find who is forging the official chalk marks, without walking the party out of the capital.',
-    skill: 'investigation', dc: 14, word: 'Medium', reward: '25 XP and a name',
-    writeIn: "I'll look over the chalk hold-marks in the guild yard and find out who has been forging the official hand.",
-    needs: 'guild_hall', scenes: ['q_board_hold_marks'] },
   { id: 'pump_rights', title: 'The Pump Dispute', nights: 1, place: 'Teslandia \u00b7 the Bazaar well',
     hook: 'Two stalls claim the same hour at the well under the Guildhall Bazaar and are about to come to blows.',
     pitch: 'Settle the well-hour dispute before someone tips a stall into the trough.',
@@ -62,12 +201,6 @@ export const BOARD_QUESTS = [
     skill: 'persuasion', dc: 14, word: 'Medium', reward: '25 XP and 1 gp',
     writeIn: "I'll try to get a guild stamp for the traveler who needs one before the doors close at dusk.",
     needs: 'guild_hall', scenes: ['q_board_night_stamp'] },
-  { id: 'day_book', title: 'The Walking Day-Book', nights: 2, place: 'Teslandia \u00b7 the guild annex',
-    hook: 'A clerk\'s day-book walked out of the guild annex and has not walked back.',
-    pitch: 'Recover the missing day-book. It may still be in the Bazaar, or already in the wrong hands.',
-    skill: 'investigation', dc: 14, word: 'Medium', reward: '25 XP and a look at a page',
-    writeIn: "I'll look for the clerk's day-book that walked out of the guild annex.",
-    needs: 'guild_hall', scenes: ['q_board_day_book'] },
 ]
 
 
@@ -90,9 +223,45 @@ function sceneTxt(q, part = 1) {
     next: last ? 'Back to the guild hall, and the board, when they want another short job.' : 'One more short night should finish this, then back to the guild hall.',
   };
 }
+// A battle job: scene 1 is the prep night (skill moves; its resolve starts the fight), then one scene per round.
+// Every fight scene carries the same victory pay-out, so the quest closes on whichever night the last foe falls.
+function battleScenes(q) {
+  const j = BATTLE_JOBS[q.id]; const f = j.fight;
+  const victory = { effects: [
+    { quest: { id: q.id, status: 'done', title: q.title } },
+    bounty(j.bountyCp),
+    { flag: q.id + '_done', flagText: f.victory },
+  ] };
+  const loot = { board: BATTLE_JOB_BOARD_ROLLS };
+  const startBattle = { name: f.name, kind: 'battle', loot, map: f.map, partyPos: PARTY_POS, foes: f.foes, ...(f.script ? { script: f.script } : {}) };
+  const prep = {
+    id: q.scenes[0], quest: q.id, board: true, adventure: 'a1', title: q.title, place: j.place, bg: j.prep.bg, time: j.prep.time,
+    prose: [...j.prep.prose, 'This is a guild-board job in Teslandia\u2019s capital with a fight at the end of it. Tonight is the prep; the fight starts when this night resolves, and battle orders are due the night after.'],
+    quote: j.prep.quote,
+    moves: j.prep.moves.map(m => ({ id: m.id, label: m.label, check: { skill: m.skill, dc: 14 }, hint: m.hint,
+      success: { text: 'That goes well, and the fight to come will start on better terms.', effects: [{ xp: 25, who: 'self', why: 'job prep' }, { flag: q.id + '_edge_' + m.id, flagText: m.edge }] },
+      failure: { text: 'It does not quite come off, though no harm done. The fight will start on the terms it starts on.', effects: [] } })),
+    freeDc: 14, absentText: 'Stays with the party and helps carry things. No roll.',
+    after: { effects: [{ quest: { id: q.id, status: 'started', title: q.title } }], startBattle },
+    next: `Tomorrow: ${f.name}. Battle orders are due by 9:00 PM PT.`,
+  };
+  const rounds = q.scenes.slice(1).map((id, i) => {
+    const r = i + 1;
+    return {
+      id, quest: q.id, board: true, adventure: 'a1', battle: true, title: r === 1 ? f.name : `${f.name} (cont.)`, place: f.place, bg: f.bg, time: f.time,
+      prose: r === 1 ? [...f.opening] : [`The fight (${f.name}) goes on in the capital. Round ${r} is next: set battle orders: where you move, what you do, and a standing order for when things go wrong. One round plays tonight, then the table stops for new orders.`],
+      ...(r === 1 ? { quote: f.quote } : {}),
+      moves: [], freeDc: 14, absentText: 'Fights on their preset stance.',
+      after: { victory },
+      next: `The fight goes on. Orders for the next round are due after this one resolves.`,
+    };
+  });
+  return [prep, ...rounds];
+}
 function allBoardScenes() {
   const out = [];
   for (const q of BOARD_QUESTS) {
+    if (q.battle) { out.push(...battleScenes(q)); continue; }
     const scenes = q.scenes.slice();
     if (q.nights > 1 && scenes.length < 2) scenes.push(scenes[0] + '_2');
     q.scenes = scenes;

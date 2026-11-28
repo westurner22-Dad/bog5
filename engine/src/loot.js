@@ -43,14 +43,29 @@ export const TABLES = {
 const WEAPON_BASES = ['longsword', 'shortsword', 'rapier', 'mace', 'warhammer', 'battleaxe', 'greatsword', 'longbow', 'shortbow', 'light_crossbow', 'dagger', 'quarterstaff', 'spear', 'handaxe', 'scimitar'];
 const ARMOR_BASES = ['leather_armor', 'studded_leather_armor', 'chain_shirt', 'scale_mail', 'breastplate', 'chain_mail', 'splint_armor', 'plate_armor'];
 const pick = (g, list, why) => list[g.roll(`1d${list.length}`, {}, why).total - 1];
-function magicItem(g, rarity) {
-  const k = pick(g, TABLES.magic[rarity], `${rarity} magic item`);
+function magicItem(g, rarity) { return buildMagic(g, pick(g, TABLES.magic[rarity], `${rarity} magic item`)); }
+function buildMagic(g, k) {
   if (k.startsWith('scroll:')) { const L = +k.slice(7); const pool = Object.values(SRD.spells).filter(s => s.level === L).map(s => s.id).sort(); return { id: 'spell_scroll', scroll: pick(g, pool, `level ${L} scroll`) }; }
   const m = k.match(/^(weapon|armor|shield)\+(\d)$/); if (m) { const base = m[1] === 'weapon' ? pick(g, WEAPON_BASES, 'weapon') : m[1] === 'armor' ? pick(g, ARMOR_BASES, 'armor') : 'shield'; return { id: base, plus: +m[2], unid: true }; }
   if (k === 'potion_of_resistance') return { id: k, type: pick(g, ['acid', 'cold', 'fire', 'lightning', 'poison', 'necrotic', 'thunder'], 'resistance type'), unid: true };
   return { id: k, unid: isMagic(itemDef({ id: k })) };
 }
 const rarityOf = (g, table) => { const r = g.roll('1d100', {}, 'magic rarity').total; return table.find(([max]) => r <= max)[1]; };
+
+// Guild-board battle gear (Wes, Nov 28 2026): a low-level enchanted table, common and uncommon only, nothing above
+// Cloak of Protection tier. d100, upper bound inclusive. Keys use the same shapes as TABLES.magic; items the engine
+// does not run (starred in the shop catalogue) are named and valued, and the GM rules their effect. Arrives unidentified.
+export const BOARD_TABLE = [
+  [15, 'potion_of_healing'], [23, 'scroll:*'], [31, 'bead_of_nourishment'], [38, 'potion_of_climbing'],
+  [50, 'weapon+1'], [56, 'shield+1'], [66, 'potion_of_healing_greater'], [72, 'potion_of_resistance'],
+  [78, 'cloak_of_protection'], [83, 'boots_of_elvenkind'], [87, 'goggles_of_night'], [91, 'gloves_of_swimming_and_climbing'],
+  [95, 'dust_of_disappearance'], [98, 'wand_of_magic_detection'], [100, 'potion_of_water_breathing'],
+];
+export function rollBoardItem(g) {
+  const r = g.roll('1d100', {}, 'guild gear roll').total; let k = BOARD_TABLE.find(([max]) => r <= max)[1];
+  if (k === 'scroll:*') k = 'scroll:' + pick(g, [0, 1], 'cantrip or 1st-level scroll');
+  return buildMagic(g, k);
+}
 
 // roll loot (inside an event; every die is from the night's committed seed and shows in the log)
 export function rollIndividual(g, cr, type = '') {
@@ -65,11 +80,12 @@ export function rollHoard(g, band) {
   const nm = g.roll(t.magic.n, {}, 'magic items').total; for (let i = 0; i < nm; i++) items.push(magicItem(g, rarityOf(g, t.magic.rarity)));
   return { coin, items };
 }
-// loot spec → {coin, items}. spec: {foes:[{cr,type}]} | {hoard:'0-4'} | {coin, items}
+// loot spec → {coin, items}. spec: {foes:[{cr,type}]} | {hoard:'0-4'} | {board:n} (n rolls on BOARD_TABLE) | {coin, items}
 export function rollLoot(g, spec) {
   const out = { coin: spec.coin || 0, items: [...(spec.items || []).map(i => typeof i === 'string' ? { id: i } : { ...i })] };
   for (const f of spec.foes || []) { const r = rollIndividual(g, f.cr, f.type); out.coin += r.coin; out.items.push(...r.items); }
   if (spec.hoard) { const r = rollHoard(g, spec.hoard); out.coin += r.coin; out.items.push(...r.items); }
+  for (let i = 0; i < (spec.board || 0); i++) out.items.push(rollBoardItem(g));
   for (const it of out.items) if (it.id === 'keepsake') throw new A.GameError('keepsakes are never loot'); // C5: statless and personal
   return out;
 }

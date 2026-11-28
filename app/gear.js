@@ -129,12 +129,12 @@ export function guildShopBoardCard() {
   const jobs = (board.available || []).map(q => {
     const text = q.writeIn || `We take the job: ${q.title}.`;
     const selected = T.draft?.kind === 'free' && (T.draft.text || '').trim() === text.trim();
-    return `<button class="move ${selected ? 'sel' : ''}" data-t="suggest" data-v="${esc(q.id)}" ${canEdit && !atCap ? '' : 'disabled'}><div style="flex:1"><div class="t">${esc(q.title)}<small>${esc(q.hook || q.pitch)}</small></div><div class="d"><span class="tag">${esc(q.nights === 1 ? '1 night' : q.nights + ' nights')}</span><span class="tag g">${esc(q.reward || '')}</span></div></div><div class="check"></div></button>`;
+    return `<button class="move ${selected ? 'sel' : ''}" data-t="suggest" data-v="${esc(q.id)}" ${canEdit && !atCap ? '' : 'disabled'}><div style="flex:1"><div class="t">${esc(q.title)}<small>${esc(q.hook || q.pitch)}</small></div><div class="d">${q.battle ? '<span class="tag w">Battle</span>' : ''}<span class="tag">${esc(q.span || (q.nights === 1 ? '1 night' : q.nights + ' nights'))}</span><span class="tag g">${esc(q.reward || '')}</span></div></div><div class="check"></div></button>`;
   }).join('');
   const capNote = atCap
     ? `The party already has ${board.cap} side jobs going. Finish one before taking another.`
     : `Up to ${board.cap} side jobs at a time. Tap a job to put it in tonight's write-in box, then lock it or edit it.`;
-  return `<div class="card" id="guildboard"><h2>Teslandia mission board</h2><div class="meta" style="margin-top:4px">Short jobs posted at the Teslandia guild hall. Wrap in one or two nights. This board is only here, under the guild shop.</div>${jobs || '<div class="note">No notices posted here tonight.</div>'}<div class="note">${esc(capNote)}</div></div>`;
+  return `<div class="card" id="guildboard"><h2>Teslandia mission board</h2><div class="meta" style="margin-top:4px">Jobs posted at the Teslandia guild hall: short one-night jobs, and battle jobs that take about three nights. Battles pay 50% more XP and roll on the guild gear table. This board is only here, under the guild shop.</div>${jobs || '<div class="note">No notices posted here tonight.</div>'}<div class="note">${esc(capNote)}</div></div>`;
 }
 
 export function gearView() {
