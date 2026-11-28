@@ -44,6 +44,21 @@ Object.assign(base, {
   diamond_300: { id: 'diamond_300', name: 'Diamond (300 GP)', kind: 'gear', weight: 0, cost: 30000 },
   diamond_500: { id: 'diamond_500', name: 'Diamond (500 GP)', kind: 'gear', weight: 0, cost: 50000 },
 });
+// Mundane wearables for the existing paperdoll slots (Wes, Nov 28 2026). Flavor only: no AC, no other bonuses.
+// Prices sit on the SRD clothing scale (robe 1 gp, traveler's clothes 2 gp, costume 5 gp, fine clothes 15 gp).
+Object.assign(base, {
+  gloves: { id: 'gloves', name: 'Gloves', kind: 'gear', slot: 'hands', weight: 0.5, cost: 100, note: 'A plain pair of gloves. Flavor only.' },
+  leather_gauntlets: { id: 'leather_gauntlets', name: 'Leather Gauntlets', kind: 'gear', slot: 'hands', weight: 1, cost: 200, note: 'Heavy leather for the hands slot. Not armor; they do not change Armor Class.' },
+  fine_gloves: { id: 'fine_gloves', name: 'Fine Gloves', kind: 'gear', slot: 'hands', weight: 0.5, cost: 500, note: 'Soft gloves for town. Flavor only.' },
+  leather_cap: { id: 'leather_cap', name: 'Leather Cap', kind: 'gear', slot: 'head', weight: 0.5, cost: 50, note: 'A soft cap for the head slot. Flavor only; it does not change Armor Class.' },
+  helmet: { id: 'helmet', name: 'Helmet', kind: 'gear', slot: 'head', weight: 3, cost: 500, note: 'A plain steel cap for the head slot. Not armor; it does not change Armor Class (a suit of armor already includes a helm).' },
+  boots: { id: 'boots', name: 'Boots', kind: 'gear', slot: 'feet', weight: 1, cost: 200, note: 'A sturdy pair of boots. Flavor only.' },
+  fine_boots: { id: 'fine_boots', name: 'Fine Boots', kind: 'gear', slot: 'feet', weight: 1, cost: 1000, note: 'Well-made boots. Flavor only.' },
+  cloak: { id: 'cloak', name: 'Cloak', kind: 'gear', slot: 'cloak', weight: 2, cost: 100, note: 'A plain cloak. Flavor only.' },
+  winter_cloak: { id: 'winter_cloak', name: 'Winter Cloak', kind: 'gear', slot: 'cloak', weight: 4, cost: 500, note: 'A heavy cloak. Flavor only; it does not grant resistance to cold.' },
+  belt: { id: 'belt', name: 'Belt', kind: 'gear', slot: 'belt', weight: 0.5, cost: 50, note: 'A plain belt. Flavor only.' },
+});
+
 // magic items with mechanics. bonus: AC/save/attack/damage; setScore; resist; attune.
 const MAGIC = {
   weapon_plus: { name: '+N Weapon', kind: 'weapon_plus' },

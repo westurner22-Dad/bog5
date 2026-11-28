@@ -216,3 +216,77 @@ test('shop: Tally/Gulpwell Guildhall Bazaar lines (ungated, capital only) at the
   assert.throws(() => SH.buyFrom(g, p1, 'capital', 'immovable_rod'), /sold out/i);
   assert.ok(!SH.SHOPS.thimbleby.stock.includes('immovable_rod'));
 });
+
+test('shop: mundane wearables fill head/hands/feet/cloak/belt slots, flavor only, in general shops', () => {
+  const { g, players } = table(); const p1 = cidOf(players, 'p1'); rich(g, p1, 50);
+  const core = [
+    ['gloves', 'Gloves', 'hands', 100],
+    ['leather_gauntlets', 'Leather Gauntlets', 'hands', 200],
+    ['leather_cap', 'Leather Cap', 'head', 50],
+    ['helmet', 'Helmet', 'head', 500],
+    ['boots', 'Boots', 'feet', 200],
+    ['cloak', 'Cloak', 'cloak', 100],
+    ['belt', 'Belt', 'belt', 50],
+  ];
+  const extras = [
+    ['fine_gloves', 'Fine Gloves', 'hands', 500],
+    ['fine_boots', 'Fine Boots', 'feet', 1000],
+    ['winter_cloak', 'Winter Cloak', 'cloak', 500],
+  ];
+  const general = ['capital', 'tankard', 'frontier', 'thimbleby', 'fenwick', 'tollford'];
+  for (const [id, name, slot, cp] of core) {
+    const d = itemDef({ id });
+    assert.equal(d.name, name);
+    assert.equal(d.kind, 'gear');
+    assert.equal(d.slot, slot);
+    assert.equal(d.cost, cp);
+    assert.equal(d.bonus, undefined);
+    assert.ok(!d.rarity && !d.attune && !d.magicItem);
+    assert.equal(sellValue({ id }), Math.floor(cp / 2));
+    for (const shopId of general) {
+      assert.ok(SH.SHOPS[shopId].stock.includes(id), id + ' missing from ' + shopId);
+      assert.equal(SH.priceOf({}, shopId, id).unit, cp);
+      assert.equal(SH.stockLeft(g.state, shopId, id), Infinity);
+    }
+  }
+  for (const [id, name, slot, cp] of extras) {
+    const d = itemDef({ id });
+    assert.equal(d.name, name);
+    assert.equal(d.kind, 'gear');
+    assert.equal(d.slot, slot);
+    assert.equal(d.cost, cp);
+    assert.equal(d.bonus, undefined);
+    assert.ok(SH.SHOPS.capital.stock.includes(id), id + ' missing from capital');
+    assert.equal(SH.priceOf({}, 'capital', id).unit, cp);
+  }
+  assert.ok(SH.SHOPS.tankard.stock.includes('winter_cloak'));
+  assert.ok(SH.SHOPS.frontier.stock.includes('winter_cloak'));
+  for (const shopId of ['thimbleby', 'fenwick', 'tollford']) {
+    assert.ok(!SH.SHOPS[shopId].stock.includes('fine_gloves'));
+    assert.ok(!SH.SHOPS[shopId].stock.includes('fine_boots'));
+    assert.ok(!SH.SHOPS[shopId].stock.includes('winter_cloak'));
+  }
+  for (const shopId of ['tankard', 'frontier']) {
+    assert.ok(!SH.SHOPS[shopId].stock.includes('fine_gloves'));
+    assert.ok(!SH.SHOPS[shopId].stock.includes('fine_boots'));
+  }
+
+  const acBefore = deriveSheet(g.state.chars[p1]).ac.v;
+  const helm = SH.buyFrom(g, p1, 'capital', 'helmet');
+  A.equip(g, p1, helm.uid);
+  const worn = g.state.chars[p1].inventory.find(i => i.uid === helm.uid);
+  assert.equal(worn.slot, 'head');
+  assert.equal(deriveSheet(g.state.chars[p1]).ac.v, acBefore, 'a mundane helmet must not change AC');
+
+  const boots = SH.buyFrom(g, p1, 'thimbleby', 'boots');
+  A.equip(g, p1, boots.uid);
+  assert.equal(g.state.chars[p1].inventory.find(i => i.uid === boots.uid).slot, 'feet');
+
+  const gloves = SH.buyFrom(g, p1, 'capital', 'gloves');
+  A.equip(g, p1, gloves.uid);
+  assert.equal(g.state.chars[p1].inventory.find(i => i.uid === gloves.uid).slot, 'hands');
+  const gauntlets = SH.buyFrom(g, p1, 'capital', 'leather_gauntlets');
+  A.equip(g, p1, gauntlets.uid);
+  assert.equal(g.state.chars[p1].inventory.find(i => i.uid === gauntlets.uid).slot, 'hands');
+  assert.equal(g.state.chars[p1].inventory.find(i => i.uid === gloves.uid).slot, null, 'new hands item unequips the previous pair');
+});
