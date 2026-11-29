@@ -243,13 +243,13 @@ function battleScenes(q) {
       failure: { text: 'It does not quite come off, though no harm done. The fight will start on the terms it starts on.', effects: [] } })),
     freeDc: 14, absentText: 'Stays with the party and helps carry things. No roll.',
     after: { effects: [{ quest: { id: q.id, status: 'started', title: q.title } }], startBattle },
-    next: `Tomorrow: ${f.name}. Battle orders are due by 9:00 PM PT.`,
+    next: `Tomorrow: ${f.name}. Battle orders stay open until everyone locks.`,
   };
   const rounds = q.scenes.slice(1).map((id, i) => {
     const r = i + 1;
     return {
       id, quest: q.id, board: true, adventure: 'a1', battle: true, title: r === 1 ? f.name : `${f.name} (cont.)`, place: f.place, bg: f.bg, time: f.time,
-      prose: r === 1 ? [...f.opening] : [`The fight (${f.name}) goes on in the capital. Round ${r} is next: set battle orders: where you move, what you do, and a standing order for when things go wrong. One round plays tonight, then the table stops for new orders.`],
+      prose: r === 1 ? [...f.opening] : [`The fight (${f.name}) goes on at ${f.place}. The table has stopped for new orders: set where you move, what you do, and a standing order for when things go wrong. The fight picks up where it stopped and plays to the end of that round, then the table stops again.`],
       ...(r === 1 ? { quote: f.quote } : {}),
       moves: [], freeDc: 14, absentText: 'Fights on their preset stance.',
       after: { victory },

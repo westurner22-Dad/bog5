@@ -32,7 +32,7 @@ export const NIGHTS = [
       partyPos: [[2, 1], [3, 1], [4, 1], [5, 1]],
       foes: [{ monster: 'tough', name: 'Toll Sergeant', pos: [4, 8], boss: true, uid: 'tsgt' }, { monster: 'bandit', name: 'Toll Clerk 1', pos: [3, 7], uid: 'tc1' }, { monster: 'bandit', name: 'Toll Clerk 2', pos: [4, 6], uid: 'tc2' }],
       loot: { coin: 2400 } } },
-    next: 'As the kettle comes to the boil, the Toll Sergeant steps out onto the bridge and lifts his stamp like a man who has been waiting all day for this. Battle orders are due tomorrow by 9:00 PM PT.' },
+    next: 'As the kettle comes to the boil, the Toll Sergeant steps out onto the bridge and lifts his stamp like a man who has been waiting all day for this. Battle orders stay open until everyone locks.' },
   { n: 2, id: 't1n2', adventure: 't1', title: 'The Toll of the Great Ledger', place: 'Grudge Bridge \u00b7 the Border March', bg: 'forest', time: 'Night', battle: true,
     prose: [
       'The **Toll Sergeant** planted himself in the middle of the bridge with a stamp in one fist and a club in the other, and the look of a man who had never once been told no in writing. Two **Toll Clerks** flanked him, holding their clipboards up like shields. Below, the river hurried past far too fast to swim, and the bridge, for all its centuries, was only two squares wide.',
@@ -41,7 +41,7 @@ export const NIGHTS = [
     quote: { who: 'Toll Sergeant', text: '\u201cHalt! Everything you own is now everyone\u2019s, and as it happens, I am everyone.\u201d' },
     moves: [], freeDc: 14, absentText: 'Fights on their preset stance, steady and unhurried, the way they would have wanted.',
     after: { victory: { effects: [{ xp: 1800, why: 'Grudge Bridge reopened' }], rest: 'short' } },
-    next: 'Grudge Bridge is open again, and the first refugee cart rattles across it before the dust has even settled. Tomorrow you camp underneath it, and you have earned a level. Choose your level-up by 9:00 PM PT.' },
+    next: 'Grudge Bridge is open again, and the first refugee cart rattles across it before the dust has even settled. Tomorrow you camp underneath it, and you have earned a level. Choose your level-up whenever you like; the night waits for everyone.' },
   { n: 3, id: 't1n3', adventure: 't1', title: 'Camp under Grudge Bridge', place: 'Under Grudge Bridge \u00b7 the Border March', bg: 'forest', time: 'Night',
     prose: [
       'You made camp under the bridge, in the dry hollow beneath the first arch where the refugees couldn\u2019t see you being tired. The stones still held a little of the day\u2019s warmth. Somewhere above, the Mother of Grudges called down that rations were still for sale, and that she did not, would not, and had never once done credit. The river talked to itself all evening, and the tollhouse strongbox sat by the fire, still locked, looking pleased with itself.',

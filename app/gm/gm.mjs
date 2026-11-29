@@ -3,9 +3,10 @@
 //   node app/gm/gm.mjs <command> [n] [--target dev|emulator|live] [--now <ms|ISO>] [--date YYYY-MM-DD] [--file f]
 // Commands (one night = open → [players act] → status → plan → resolve → narrate → publish → verify):
 //   init --players p1:Wes,p2:Player 2,...   members + campaign (heroes stay editable)
-//   open <n> --date YYYY-MM-DD              build tonight's scene from content, publish it with the dice-seed hash
+//   open <n> [--date YYYY-MM-DD]              build tonight's scene from content, publish it with the dice-seed hash
 //                                           (and a hash of the move DCs). Night 1 imports the heroes into the
 //                                           engine and sets adventureStarted: sheets lock (Reforge rule).
+//   nocutoff <n>                            cancel the open night's deadline (sets its existing cutoffMs to a far-future sentinel)
 //   status <n>                              who's locked; whether the table can resolve (cutoff or all in)
 //   plan <n>                                load the submitted actions, map free text to checks → work/plan-n.json
 //                                           (free text gets a default Medium DC; change it with gm call)
@@ -107,7 +108,7 @@ const C = {
     say(`campaign initialised for ${list.length} players (${A0.title}${A0.test ? ', a test save' : ''}); heroes are editable until "open 1"`);
   },
   async open() {
-    const sc = N.applyDcScale(content(n), N.DC_SCALE_CURRENT); const date = opt('date'); if (!date) throw new Error('--date YYYY-MM-DD (the Pacific date of the 9 PM cutoff) is required');
+    const sc = N.applyDcScale(content(n), N.DC_SCALE_CURRENT); const date = opt('date') || '2099-12-31';  // --date is optional now: nights have no deadline (Wes, Nov 29)
     let g; const camp = await store.campaign();
     if (n === 1 && !camp.adventureStarted) {
       g = new Game({}); const heroes = await store.listHeroes(); const ps = Object.keys(camp.players || {});
@@ -119,16 +120,20 @@ const C = {
       say('heroes imported into the engine; sheets are now locked (adventureStarted)');
     } else g = loadG();
     const seed = opt('seed') || crypto.randomBytes(32).toString('hex'); const salt = crypto.randomBytes(16).toString('hex');
-    const scene = N.openNight(g, sc, { seed, dateISO: date }); scene.dcCommit = N.commit(salt + '|' + JSON.stringify(dcList(sc)));
+    const scene = N.openNight(g, sc, { seed, dateISO: date }); scene.cutoffMs = N.NO_CUTOFF_MS; scene.dcCommit = N.commit(salt + '|' + JSON.stringify(dcList(sc)));
     if (g.state.encounter) scene.battleView = N.mapView(g);
     writeJ(`secrets/${n}.json`, { seed, salt }, 0o600); saveG(g); if (opt('scene')) fwrite(`scene-${n}.txt`, opt('scene'));
     await P.set(['nights', n, 'scene'], pack(scene, ['n', 'status', 'cutoffMs', 'commit'])); await P.set(['campaign', 'currentNight'], n); await publishGame(g);
-    say(`night ${n} "${sc.title}" is open until ${N.fmtLA(scene.cutoffMs)} (${date}); seed hash ${scene.commit.slice(0, 16)}…`);
+    say(`night ${n} "${sc.title}" is open with no deadline (orders stay open until the GM resolves); seed hash ${scene.commit.slice(0, 16)}…`);
+  },
+  async nocutoff() { // gm nocutoff <n>: set the open night's existing cutoffMs to the far-future sentinel (no schema change; players can lock/unlock with no deadline)
+    const sc = await store.scene(n); if (!sc) throw new Error(`night ${n} has no scene`); if (sc.status !== 'open') throw new Error(`night ${n} is ${sc.status}, not open`);
+    await P.update(['nights', n, 'scene'], { cutoffMs: N.NO_CUTOFF_MS }); say(`night ${n}: cutoff cancelled (cutoffMs → 2100-01-01 sentinel); orders stay open until the GM resolves`);
   },
   async status() {
     const sc = await store.scene(n); const st = N.tableStatus(sc, Object.fromEntries(Object.entries(await store.locks(n)).map(([k, v]) => [k, { locked: v.state === 'locked' }])), await players(), NOW);
     for (const r of st.rows) say(`  ${r.state.padEnd(8)} ${r.pid} ${r.name}`);
-    say(`${st.lockedN}/${st.total} locked · ${st.pastCutoff ? 'past cutoff' : Math.round(st.msLeft / 60000) + ' min to cutoff'} · ${st.canResolve ? (st.early ? 'all in: ready, waiting for Wes to say so' : 'past cutoff: ready, waiting for Wes to say so') : sc.status === 'resolved' ? 'resolved' : 'not yet'}`);
+    say(`${st.lockedN}/${st.total} locked · ${N.noDeadline(sc) ? 'no deadline' : st.pastCutoff ? 'past cutoff' : Math.round(st.msLeft / 60000) + ' min to cutoff'} · ${st.canResolve ? (st.early ? 'all in: ready, waiting for Wes to say so' : 'ready, waiting for Wes to say so') : sc.status === 'resolved' ? 'resolved' : 'not yet'}`);
     return st;
   },
   async plan() {

@@ -64,7 +64,7 @@ export const SCENES = [
             defeatText: 'The Counting Thing falls, coins spilling out of it in a messy, unfinished sum.' },
           { monster: 'animated_flying_sword', name: 'Counting Blade 1', pos: [2, 6], uid: 'blade1' },
           { monster: 'animated_flying_sword', name: 'Counting Blade 2', pos: [6, 6], uid: 'blade2' } ] } },
-    next: 'The vault is not finished with you. The Counting Thing has started counting out loud. Battle orders are due tomorrow by 9:00 PM PT.' },
+    next: 'The vault is not finished with you. The Counting Thing has started counting out loud. Battle orders stay open until everyone locks.' },
   { id: 'q_relic_3', quest: 'relic', adventure: 'a1', title: 'The Counting Thing', place: 'The Counting-House of Lower Fenwick \u00b7 the vault', bg: 'underground', time: 'Night', battle: true,
     prose: [
       'The vault stands up. Coins and ledgers knit themselves into a suit of armor that has been counting since before the gray, and two blades lift off the deposit boxes to help it finish the sum.',
@@ -124,7 +124,7 @@ export const SCENES = [
           { monster: 'guard', name: 'Office Guard 1', pos: [2, 6], uid: 'guard1' },
           { monster: 'guard', name: 'Office Guard 2', pos: [6, 6], uid: 'guard2' },
           { monster: 'guard', name: 'Office Guard 3', pos: [4, 8], uid: 'guard3' } ] } },
-    next: 'The office door is no longer a door so much as a problem. Dylan Stewart, Director of Subversion, has arrived with three guards and a clipboard, and his eyes land on Boobington. \u201cBoobington! Per my last scroll\u2026\u201d Battle orders are due at the next 9:00 PM PT cutoff.' },
+    next: 'The office door is no longer a door so much as a problem. Dylan Stewart, Director of Subversion, has arrived with three guards and a clipboard, and his eyes land on Boobington. \u201cBoobington! Per my last scroll\u2026\u201d Battle orders stay open until everyone locks.' },
   { id: 'q_spy_3', quest: 'spy', adventure: 'a1', title: 'The Director of Subversion', place: 'The palace \u00b7 the Office of Tariffs', bg: 'city', time: 'Night', battle: true,
     prose: [
       '**Dylan Stewart, Director of Subversion**, fills the office doorway as if he had always been meant to. He is the Committee\u2019s man behind Quill, and he has brought three office guards who look like they file people as readily as forms.',

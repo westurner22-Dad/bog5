@@ -22,3 +22,11 @@ test('table text no longer promises an automatic resolve', () => {
   for (const bad of ['or as soon as all', 'The GM can resolve early', "'9:00 PM'}", 'miss the 9:00 PM PT cutoff', 'Locked at the 9:00 PM PT cutoff']) assert.ok(!TABLE.includes(bad), bad);
   assert.ok(TABLE.includes('The GM resolves the night'));
 });
+test('no deadline: sentinel cutoff keeps players able to act; table text says orders stay open until everyone locks', () => {
+  const sc = { status: 'open', cutoffMs: N.NO_CUTOFF_MS };
+  assert.equal(N.noDeadline(sc), true); assert.equal(N.canAct(sc, Date.now()), true); assert.equal(N.canAct(sc, Date.now() + 50 * 365 * 864e5), true);
+  assert.equal(N.noDeadline({ cutoffMs: Date.parse('2026-12-10T21:00:00-08:00') }), false);
+  assert.equal(N.tableStatus(sc, {}, [{ pid: 'p1' }], Date.now()).open, true);
+  assert.ok(TABLE.includes('Orders stay open until everyone locks')); assert.ok(!TABLE.includes("'With the GM'"));
+  for (const f of ['arc1', 'missions', 'testadv', 'sidequests']) assert.ok(!/9:00 PM PT/.test(fs.readFileSync(new URL(`../content/${f}.js`, import.meta.url), 'utf8')), f);
+});

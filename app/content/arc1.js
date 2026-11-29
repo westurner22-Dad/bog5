@@ -64,7 +64,7 @@ export const NIGHTS = [
           { monster: 'bandit', name: 'Stamp Clerk 3', pos: [5, 9], uid: 'clerk3' } ],
         script: [{ round: 2, text: 'Two more clerks shoulder through the door waving Form 27-B (Seizure of Beverages)', add: [
           { monster: 'bandit', name: 'Late Clerk 1', pos: [3, 9], uid: 'clerk4' }, { monster: 'bandit', name: 'Late Clerk 2', pos: [4, 9], uid: 'clerk5' } ] }] } },
-    next: 'The door bangs open. \u201cBy order of the Committee, these taps are shared property!\u201d It\u2019s a bar brawl. Brawl orders are due tomorrow by 9:00 PM PT.' },
+    next: 'The door bangs open. \u201cBy order of the Committee, these taps are shared property!\u201d It\u2019s a bar brawl. Brawl orders stay open until everyone locks.' },
 
   { n: 3, id: 'a1n3', adventure: 'a1', title: 'The Taps Are Shared Property', place: 'The Leaking Tankard II \u00b7 the capital', bg: 'tavern', time: 'Night', battle: true,
     prose: [
@@ -74,7 +74,7 @@ export const NIGHTS = [
     quote: { who: 'Requisition Sergeant', text: '\u201cNobody move! This is a peaceful, voluntary confiscation.\u201d' },
     moves: [], freeDc: 14, absentText: 'Fights on their preset stance.',
     after: { effects: [] },
-    next: 'The bar brawl goes on. Orders for the next rounds are due tomorrow by 9:00 PM PT.' },
+    next: 'The bar brawl goes on. Orders for the next rounds stay open until everyone locks.' },
 
   { n: 4, id: 'a1n4', adventure: 'a1', title: 'The Taps Are Shared Property (cont.)', place: 'The Leaking Tankard II \u00b7 the capital', bg: 'tavern', time: 'Night', battle: true,
     prose: ['The brawl picks up exactly where it stopped: same blood, same spilled ale, same paperwork.'],
