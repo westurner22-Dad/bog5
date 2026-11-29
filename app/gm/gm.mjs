@@ -9,7 +9,9 @@
 //   status <n>                              who's locked; whether the table can resolve (cutoff or all in)
 //   plan <n>                                load the submitted actions, map free text to checks → work/plan-n.json
 //                                           (free text gets a default Medium DC; change it with gm call)
-//   resolve <n>                             refuses before 9:00 PM PT unless all players are locked (early resolve)
+//   resolve <n> --wes-said-so "quote"       REFUSES unless Wes explicitly said to resolve (his words go in the flag). Nothing resolves
+//                                           automatically at the cutoff or when everyone locks (Wes, Nov 29). Still needs the table
+//                                           ready (cutoff passed or all locked).
 //   draft <n>                               print a narration skeleton built from the engine results
 //                                           (write all narration in the house voice: phase0/VOICE.md)
 //   narrate <n> --file narration.txt        validate narration against the engine; stores it only if it passes
@@ -126,7 +128,7 @@ const C = {
   async status() {
     const sc = await store.scene(n); const st = N.tableStatus(sc, Object.fromEntries(Object.entries(await store.locks(n)).map(([k, v]) => [k, { locked: v.state === 'locked' }])), await players(), NOW);
     for (const r of st.rows) say(`  ${r.state.padEnd(8)} ${r.pid} ${r.name}`);
-    say(`${st.lockedN}/${st.total} locked · ${st.pastCutoff ? 'past cutoff' : Math.round(st.msLeft / 60000) + ' min to cutoff'} · ${st.canResolve ? (st.early ? 'EARLY RESOLVE available (all in)' : 'ready to resolve') : sc.status === 'resolved' ? 'resolved' : 'not yet'}`);
+    say(`${st.lockedN}/${st.total} locked · ${st.pastCutoff ? 'past cutoff' : Math.round(st.msLeft / 60000) + ' min to cutoff'} · ${st.canResolve ? (st.early ? 'all in: ready, waiting for Wes to say so' : 'past cutoff: ready, waiting for Wes to say so') : sc.status === 'resolved' ? 'resolved' : 'not yet'}`);
     return st;
   },
   async plan() {
@@ -143,6 +145,7 @@ const C = {
     say(`plan written to ${path.relative(process.cwd(), wpath(`plan-${n}.json`))}`);
   },
   async resolve() {
+    const go = opt('wes-said-so'); if (!go || go.startsWith('--') || go.trim().length < 3) throw new Error('refusing: a night resolves only when Wes says so. Re-run with --wes-said-so "<his words>" after he says it; nothing auto-resolves at the cutoff or when all lock.');
     const st = await C.status(); if (!st.canResolve) throw new Error('the table is still open: wait for 9:00 PM PT or for every player to lock in');
     const sc = await sceneFor(n); if (!fexists(`plan-${n}.json`)) await C.plan(); const plan = readJ(`plan-${n}.json`);
     const { seed, salt } = readJ(`secrets/${n}.json`); const g = loadG();

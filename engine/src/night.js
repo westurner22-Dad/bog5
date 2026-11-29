@@ -28,11 +28,14 @@ export const fmtLA = ms => new Intl.DateTimeFormat('en-US', { timeZone: CUTOFF.t
 
 // ---------- lock-in status, early resolve, absentees
 // players: [{pid, name, cid}] ; actions: {pid: {locked, ...}} ; scene: {cutoffMs, status}
+// Wes (Nov 29): a night completes ONLY when Wes says so. Nothing auto-resolves at the cutoff or when all players lock.
+// canResolve/early below only say the table is READY; the GM tool still refuses without an explicit go (gm resolve --wes-said-so).
+export const AUTO_RESOLVE = false;
 export function tableStatus(scene, actions, players, now) {
   const rows = players.map(p => { const a = actions?.[p.pid]; return { ...p, state: a?.locked ? 'locked' : a ? 'thinking' : 'waiting' }; });
   const lockedN = rows.filter(r => r.state === 'locked').length; const allIn = lockedN === players.length && players.length > 0;
   const pastCutoff = now >= scene.cutoffMs; const resolved = scene.status === 'resolved';
-  return { rows, lockedN, total: players.length, allIn, pastCutoff, msLeft: Math.max(0, scene.cutoffMs - now), canResolve: !resolved && (pastCutoff || allIn), early: allIn && !pastCutoff,
+  return { rows, lockedN, total: players.length, allIn, pastCutoff, msLeft: Math.max(0, scene.cutoffMs - now), canResolve: !resolved && (pastCutoff || allIn), early: allIn && !pastCutoff, autoResolve: AUTO_RESOLVE,
     open: !resolved && !pastCutoff && scene.status === 'open' };
 }
 // may this player still write/change their action?
