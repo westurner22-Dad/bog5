@@ -134,7 +134,7 @@ export const BATTLE_JOBS = {
   grain_wagons: {
     prep: { time: 'Morning', bg: 'forest',
       prose: ['Three guild grain wagons were stopped on the grain road a mile outside Teslandia\u2019s walls and politely relieved of their grain. The raiders left a receipt, which is how the guild knows they are goblins. The guild wants the next convoy to arrive, and the raiders to be stopped, in that order.',
-        'Tonight is for riding the wagons out, picking where the road is narrow, and calming the draft horses. The raiders will come at the narrow point at dawn.'],
+        'Tonight is for riding the wagons out, picking where the road is narrow, and calming the draft horses. The wagon-master takes any hands the party brings, signed on the board or not, and the raiders will come at the narrow point at dawn.'],
       quote: { who: 'The guild wagon-master', text: '\u201cThe receipt says \u2018free trade\u2019. I would like to meet the goblin who thinks the road is free.\u201d' },
       moves: [
         { id: 'horses', label: 'Calm the draft horses and park the wagons crosswise', skill: 'animal_handling', hint: 'A wagon-wall is a very good wall.', edge: 'the wagons are parked crosswise' },
