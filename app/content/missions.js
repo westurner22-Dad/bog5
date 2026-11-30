@@ -271,6 +271,25 @@ function allBoardScenes() {
 }
 export const BOARD_SCENES = allBoardScenes();
 
+// A guild-board day (Wes, Nov 29 2026: "start a new guild quest the next day"). Same pattern as Night 55: the party is at the capital's
+// guild hall with the Guildhall Bazaar open (shop: 'capital'), nobody has picked a job yet, and the table chooses from the board (Gear tab,
+// tap a job to fill the write-in box) or by writing it in. The GM opens the picked job's prep night after this one resolves.
+// It starts no quest, sets no flag, awards nothing and starts no battle: picking is the players' call.
+export const GUILD_BOARD_DAY_SCENE = {
+  id: 'a2_board_day', adventure: 'a1', title: 'The Guild Board', place: 'Teslandia \u00b7 the guild hall', bg: 'city', time: 'Morning', shop: 'capital',
+  prose: [
+    'The party wakes at the Leaking Tankard II to a bright capital morning, rested and fed and (mostly) in one piece. The grain wagons got in yesterday with every sack accounted for, the wagon-master has his receipt book back and has stopped glaring at it, and the guild hall has the pleasantly busy sound of a place that has just been paid.',
+    'Tally Brisk is behind the Bazaar counter with ink on her fingers, restocking shelves, and the mission board on the wall beside her has been rearranged. The Grain Wagons notice is gone. Four battle jobs are left on it: **The Melt Day**, **False Hold-Marks**, **The Walking Day-Book**, and **Something Under the Bazaar**. There are a few short one-night notices pinned among them too.',
+    'Nothing is signed. Look the board over, spend some coin at the Bazaar if you like, and tell the table which job you want. Tap a job on the board in the Gear tab to put it in tonight\u2019s write-in box, or write your own. Whichever job the table picks is the next night.',
+  ],
+  quote: { who: 'Tally Brisk, not looking up from her ledger', text: '\u201cTake your time, but not all of it. The notices that get read first get taken first, and the Melt Day does not wait for anyone.\u201d' },
+  moves: [],
+  freeDc: 14, absentText: 'Reads the board with the others and lets the table decide. No roll.',
+  after: { effects: [] },
+  next: 'Whichever job the table picks, its prep night is next.',
+};
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE];
+
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },
   tollford: { shop: 'tollford', typical: 'Post-town stock, a cure-wounds scroll, two potions of healing; no uncommon magic.', coinHint: 'A clerk\'s purse or a post-bag spill, 2\u20134 gp each.' },
