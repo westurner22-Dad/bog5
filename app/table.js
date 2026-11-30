@@ -14,10 +14,11 @@ import { partySupplies, suppliesOf, SHOPS } from '../engine/src/shop.js';
 import { normalizeDraft, draftAction, FREE_TEXT_MAX, capFreeText } from './draft.js';
 import { spellModel } from '../engine/src/rules/spellEffects.js';
 import { RULES_V2_NIGHT, castRounds, castTimeLabel } from '../engine/src/combat.js';
-import { actionSpells, bonusSpells, smiteSpells, bonusFeatures, actionFeatures, canSacredWeapon } from '../engine/src/orders.js';
+import { actionSpells, bonusSpells, smiteSpells, bonusFeatures, actionFeatures, canSacredWeapon, twoWeaponStatus } from '../engine/src/orders.js';
+import { TWO_WEAPON_NIGHT } from '../engine/src/character.js';
 import { reelFor, reelHtml } from './content/battle-reels.js';
 import { currentMissions, suggestedIdeas, pickWriteIn, ruledCheckLine, MAIN_QUEST } from './content/missions.js';
-import { mapHtml as spriteMap, initStripHtml, foeLabel } from './content/battle-sprites.js';
+import { mapHtml as spriteMap, initStripHtml, foeLabel, installMapFit, toggleMapZoom } from './content/battle-sprites.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*(.+?)\*/g, '<i>$1</i>');
@@ -222,13 +223,14 @@ function ordersCard(st) {
   const mv = r.move === 'hold' ? 'hold' : Array.isArray(r.move) ? 'cell' : 'auto'; const multi = act.do === 'cast' ? multiTargets(act.spell) : 0;
   const pre = presets(c, s);
   return `<div class="card" id="orders"><h2>Your ${fightWord()} orders</h2>
-   <div class="sc meta" style="margin-top:8px;color:var(--wine);font-weight:700">This round \u00b7 move</div><div class="chips">${chip('move', 'auto', 'Close in as needed', mv === 'auto')}${chip('move', 'hold', 'Hold position', mv === 'hold')}${chip('move', 'cell', Array.isArray(r.move) ? `Move to ${'ABCDEFGHIJ'[r.move[0]]}${r.move[1] + 1}` : T.pickCell ? 'Tap a square on the map\u2026' : 'Pick a square', mv === 'cell' || T.pickCell)}</div>
+   <div class="sc meta" style="margin-top:8px;color:var(--wine);font-weight:700">This round \u00b7 move</div><div class="chips">${chip('move', 'auto', 'Close in as needed', mv === 'auto')}${chip('move', 'hold', 'Hold position', mv === 'hold')}${chip('move', 'cell', Array.isArray(r.move) ? `Move to ${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[r.move[0]]}${r.move[1] + 1}` : T.pickCell ? 'Tap a square on the map\u2026' : 'Pick a square', mv === 'cell' || T.pickCell)}</div>
    <div class="sc meta" style="margin-top:8px;color:var(--wine);font-weight:700">Action</div><div class="chips">${acts.map(([v, l]) => chip('act', v, l, (act.do === 'cast' ? 'cast:' + act.spell : act.do) === v)).join('')}</div>
    ${casting && act.do !== 'continue_cast' ? `<div class="note">Picking anything else stops ${esc(SRD.spells[casting.spell]?.name)}; the spell is lost (no slot spent).</div>` : ''}
    ${conc ? `<div class="sc meta" style="margin-top:8px;color:var(--wine);font-weight:700">Concentrating on ${esc(SRD.spells[conc.spell]?.name)}</div><div class="chips">${chip('keep', '1', `Keep it going${conc.spell === 'heat_metal' ? ' <small>burns again (bonus action)</small>' : ''}`, r.keep !== false)}${chip('keep', '0', 'Let it end', r.keep === false)}</div>` : ''}
    ${['dodge', 'dash', 'continue_cast'].includes(act.do) ? '' : `<div class="sc meta" style="margin-top:8px;color:var(--wine);font-weight:700">Target${multi ? ` \u00b7 up to ${multi}` : ''}</div><div class="chips">${tg.map(([v, l]) => chip('tgt', v, l, multi && Array.isArray(act.targets) && act.targets.length ? v !== 'ally_lowest' && act.targets.includes(v === 'self' ? me.cid : v) : act.target === v)).join('')}</div>`}
    ${s.resources.action_surge?.left > 0 ? `<div class="chips" style="margin-top:8px">${chip('surge', o.actionSurge ? '0' : '1', `Action Surge ${o.actionSurge ? 'ON' : 'off'} <small>(${s.resources.action_surge.left} left)</small>`, !!o.actionSurge)}</div>` : ''}
    ${canSacredWeapon(c, s) || o.sacredWeapon ? `<div class="chips" style="margin-top:8px">${chip('sacred', o.sacredWeapon ? '0' : '1', `Sacred Weapon ${o.sacredWeapon ? 'ON' : 'off'} <small>(Channel Divinity${s.resources.channel_divinity ? `, ${s.resources.channel_divinity.left} left` : ''})</small>`, !!o.sacredWeapon)}</div>` : ''}
+   ${offhandHtml(s, o, chip)}
    ${bonusOrdersHtml(c, s, o, r, chip, conc, v2, spellChip, me)}
    <div class="sc meta" style="margin-top:10px;color:var(--wine);font-weight:700">Standing order</div>${pre.map(p => `<button class="move ${o.preset === p.id ? 'sel' : ''}" data-t="preset" data-v="${p.id}" style="margin:5px 0" ${canEdit ? '' : 'disabled'}><div class="ic">${svgI(p.id === 'none' ? 'sword' : 'party')}</div><div style="flex:1"><div class="t">${esc(p.t)}</div><div class="meta">${esc(p.d)}</div></div><div class="check"></div></button>`).join('')}
    ${writeInBox(T.draft, canEdit)}
@@ -242,6 +244,13 @@ const tgtList = a => Array.isArray(a?.targets) && a.targets.length > 1 ? a.targe
 const spellKind = id => ({ healing_word: 'heal', cure_wounds: 'heal', bless: 'buff', heroism: 'buff', aid: 'heal', shield_of_faith: 'buff', guidance: 'buff', prayer_of_healing: 'heal', lesser_restoration: 'cure', dragons_breath: 'buff' }[id] || (['heal', 'buff', 'cure'].includes(spellModel(id)?.kind) ? spellModel(id).kind : 'attack'));
 function smiteWhenLabel(when) { return ({ never: 'Off', always: 'On a hit', crit: 'On a crit', boss: 'On the boss' })[when] || when; }
 function smiteLine(sm) { if (!sm || sm.when === 'never') return null; return `${SRD.spells[sm.spell || 'divine_smite']?.name || 'Smite'} ${({ always: 'on a hit', crit: 'on a crit', boss: 'on the boss' })[sm.when] || sm.when}`; }
+// Two-weapon fighting: an off-hand attack after the Attack action (2024 rules). Shown from the gated night on, with a Light melee weapon in the main hand.
+function offhandHtml(s, o, chip) {
+  if ((T.n || 0) < TWO_WEAPON_NIGHT) return ''; const tw = twoWeaponStatus(s); if (!tw.show && !o.offhand) return '';
+  const hit = tw.off ? `${tw.off.name}: ${tw.off.toHit >= 0 ? '+' : ''}${tw.off.toHit} to hit, ${tw.off.dice}${tw.off.dmgBonus ? (tw.off.dmgBonus > 0 ? '+' : '') + tw.off.dmgBonus : ''}` : '';
+  const how = tw.ready ? (tw.nick ? 'Nick: it is part of your Attack action and uses no bonus action.' : 'It uses your bonus action, so pick no other bonus action.') + ' No ability modifier on its damage unless you have the Two-Weapon Fighting style.' : 'Put a Light melee weapon in your off hand first (Gear tab, \u201cEquip off hand\u201d). It takes the shield\u2019s place.';
+  return `<div class="chips" style="margin-top:8px">${tw.ready || o.offhand ? chip('offhand', o.offhand ? '0' : '1', `Off-hand attack ${o.offhand ? 'ON' : 'off'} ${hit ? `<small>(${esc(hit)})</small>` : ''}`, !!o.offhand) : ''}</div><div class="note">${esc(how)}${o.offhand && !tw.ready ? ' Your off-hand attack will not happen until you do.' : ''}${o.offhand && ((o.thisRound?.action?.do || 'attack') !== 'attack') ? ' It needs the Attack action as your Action.' : ''}</div>`;
+}
 function bonusLine(b, tname) {
   if (!b?.do) return null;
   const name = b.do === 'cast' ? (SRD.spells[b.spell]?.name || b.spell) : b.do === 'celestial_revelation' ? 'Celestial Revelation' : b.do === 'bardic_inspiration' ? 'Bardic Inspiration' : b.do === 'second_wind' ? 'Second Wind' : b.do === 'innate_sorcery' ? 'Innate Sorcery' : b.do.replace(/_/g, ' ');
@@ -292,7 +301,7 @@ function orderLines(o, s, c, extra = {}) { const r = o?.thisRound || {}; const a
   const wmap = extra.text?.trim() ? N.mapCombatWriteIn(extra.text) : null;
   const wtxt = writeInLine(extra.text);
   const wnote = wmap?.slot === 'bonus' ? ' <small>(replaces bonus action)</small>' : wmap?.slot === 'move' ? ' <small>(replaces move)</small>' : wmap ? ' <small>(replaces Action)</small>' : '';
-  return [['Move', r.move === 'hold' ? 'hold position' : Array.isArray(r.move) ? `to ${'ABCDEFGHIJ'[r.move[0]]}${r.move[1] + 1}` : 'close in as needed'], ['Action', `${a.do === 'cast' ? `<i>${esc(SRD.spells[a.spell]?.name)}</i>` : a.do === 'continue_cast' ? 'keep casting' : esc(a.do)}${tgtList(a) ? ' \u2192 ' + tgtList(a).map(t => esc(tname(t === T.me?.cid ? 'self' : t))).join(', ') : a.target && !['dodge', 'dash'].includes(a.do) ? ' \u2192 ' + esc(tname(a.target)) : ''}`], ...(btxt ? [['Bonus action', btxt]] : []), ...(stxt ? [['Smite', esc(stxt)]] : []), ...(o?.actionSurge ? [['Action Surge', 'on']] : []), ...(o?.sacredWeapon ? [['Sacred Weapon', 'on']] : []), ...(r.keep === false ? [['Concentration', 'let it end']] : []), ...(wtxt ? [['Something else', wtxt + wnote]] : []), ['Standing order', esc(pre?.t || 'none')]]; }
+  return [['Move', r.move === 'hold' ? 'hold position' : Array.isArray(r.move) ? `to ${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[r.move[0]]}${r.move[1] + 1}` : 'close in as needed'], ['Action', `${a.do === 'cast' ? `<i>${esc(SRD.spells[a.spell]?.name)}</i>` : a.do === 'continue_cast' ? 'keep casting' : esc(a.do)}${tgtList(a) ? ' \u2192 ' + tgtList(a).map(t => esc(tname(t === T.me?.cid ? 'self' : t))).join(', ') : a.target && !['dodge', 'dash'].includes(a.do) ? ' \u2192 ' + esc(tname(a.target)) : ''}`], ...(btxt ? [['Bonus action', btxt]] : []), ...(stxt ? [['Smite', esc(stxt)]] : []), ...(o?.actionSurge ? [['Action Surge', 'on']] : []), ...(o?.sacredWeapon ? [['Sacred Weapon', 'on']] : []), ...(o?.offhand ? [['Off-hand attack', 'on']] : []), ...(r.keep === false ? [['Concentration', 'let it end']] : []), ...(wtxt ? [['Something else', wtxt + wnote]] : []), ['Standing order', esc(pre?.t || 'none')]]; }
 
 // ---------- resolution ----------
 function entryCard(e, r) {
@@ -347,7 +356,7 @@ function lootResult(r) {
   return out.length ? `<div class="card" id="lootres"><h2>Between scenes: gear, loot, levels, rest</h2><ul class="list">${out.join('')}</ul></div>` : '';
 }
 function orderText(e) { const o = e.orders || {}; const r = o.thisRound || {}; const a = r.action || {}; const tn = t => ({ nearest: 'nearest foe', weakest: 'weakest foe', boss: 'the boss', ally_lowest: 'most hurt ally', self: 'self' }[t] || t);
-  return esc([r.move === 'hold' ? 'hold' : Array.isArray(r.move) ? `move to ${'ABCDEFGHIJ'[r.move[0]]}${r.move[1] + 1}` : 'close in', a.do === 'cast' ? `${SRD.spells[a.spell]?.name || a.spell} \u2192 ${tgtList(a) ? tgtList(a).map(t => N.shortName(T.players.find(p => p.cid === t)?.name || tn(t))).join(', ') : tn(a.target)}` : a.do === 'continue_cast' ? 'keep casting' : `${a.do || 'attack'}${a.target && !['dodge', 'dash'].includes(a.do) ? ' \u2192 ' + tn(a.target) : ''}`, bonusLine(r.bonus, t => tn(t)), smiteLine(o.smite), r.keep === false ? 'let concentration end' : null, o.actionSurge ? 'Action Surge' : null, o.sacredWeapon ? 'Sacred Weapon' : null, e.text ? 'something else: \u201c' + e.text + '\u201d' : null, o.preset && o.preset !== 'none' ? `standing order: ${({ guard: 'Dodge when hurt', healer: 'Healer first', medic: 'No one bleeds out' })[o.preset] || o.preset}` : null].filter(Boolean).join(' \u00b7 ')); }
+  return esc([r.move === 'hold' ? 'hold' : Array.isArray(r.move) ? `move to ${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[r.move[0]]}${r.move[1] + 1}` : 'close in', a.do === 'cast' ? `${SRD.spells[a.spell]?.name || a.spell} \u2192 ${tgtList(a) ? tgtList(a).map(t => N.shortName(T.players.find(p => p.cid === t)?.name || tn(t))).join(', ') : tn(a.target)}` : a.do === 'continue_cast' ? 'keep casting' : `${a.do || 'attack'}${a.target && !['dodge', 'dash'].includes(a.do) ? ' \u2192 ' + tn(a.target) : ''}`, bonusLine(r.bonus, t => tn(t)), smiteLine(o.smite), r.keep === false ? 'let concentration end' : null, o.actionSurge ? 'Action Surge' : null, o.sacredWeapon ? 'Sacred Weapon' : null, o.offhand ? 'off-hand attack' : null, e.text ? 'something else: \u201c' + e.text + '\u201d' : null, o.preset && o.preset !== 'none' ? `standing order: ${({ guard: 'Dodge when hurt', healer: 'Healer first', medic: 'No one bleeds out' })[o.preset] || o.preset}` : null].filter(Boolean).join(' \u00b7 ')); }
 async function verify(k) { const r = T.results[k], sc = T.scenes[k]; if (!r || !sc) return; (T.verify = T.verify || {})[k] = { seed: N.verifyCommit(r.seed, sc.commit), dc: sc.dcCommit ? N.commit(r.salt + '|' + JSON.stringify(r.dcs)) === sc.dcCommit : null }; }
 
 // ---------- recap / chronicle ----------
@@ -437,10 +446,11 @@ async function saveExtras() { const base = T.mine ? { ...T.mine } : { kind: null
 async function saveDraft(locked) { const d = T.draft = normalizeDraft(T.draft); const a = { ...draftAction(d, locked), ...extras() };
   await store.putAction(T.n, a); T.mine = await store.myAction(T.n); T.locks = await store.locks(T.n); }
 async function saveOrders(locked) { const o = T.orders; const pre = presets(ch(T.me.cid), sheetOf(T.me.cid)).find(p => p.id === o.preset);
-  const orders = { thisRound: { ...o.thisRound, move: o.thisRound.move ?? undefined }, standing: pre?.rule || [], preset: o.preset, actionSurge: !!o.actionSurge, ...(o.smite ? { smite: o.smite } : {}), ...(o.sacredWeapon ? { sacredWeapon: true } : {}) };
+  const orders = { thisRound: { ...o.thisRound, move: o.thisRound.move ?? undefined }, standing: pre?.rule || [], preset: o.preset, actionSurge: !!o.actionSurge, ...(o.smite ? { smite: o.smite } : {}), ...(o.sacredWeapon ? { sacredWeapon: true } : {}), ...(o.offhand ? { offhand: true } : {}) };
   const d = T.draft = normalizeDraft(T.draft); await store.putAction(T.n, { kind: 'orders', orders, say: (d.say || '').trim(), ...( (d.text || '').trim() ? { text: (d.text || '').trim() } : {} ), locked, ...extras() }); T.mine = await store.myAction(T.n); T.locks = await store.locks(T.n); }
 async function onClick(e) {
   const b = e.target.closest('[data-t]'); if (!b || b.disabled) return; const t = b.dataset.t, v = b.dataset.v, k = b.dataset.k;
+  if (t === 'mapzoom') { toggleMapZoom(); return; }
   try {
     const f5 = await F5.onClick(t, v, k, b); if (f5) { if (f5 === 'save') { if (!T.scene || !N.canAct(T.scene, now())) { alert('The table has locked for tonight: this saves with the next scene.'); await load(); render(); return; } await saveExtras(); } render(); return; }
     const gr = await G.onGearClick(t, v, k, b); if (gr) { if (gr === 'save') await saveExtras(); render(); return; }
@@ -465,6 +475,7 @@ async function onClick(e) {
             list = list.includes(id) ? list.filter(x => x !== id) : list.length < max ? [...list, id] : list;
             const { targets, ...a } = r.action; r.action = list.length ? { ...a, target: list[0] === T.me.cid ? 'self' : list[0], targets: list } : { ...a, target: 'ally_lowest' }; } } if (k === 'surge') T.orders.actionSurge = v === '1';
         if (k === 'sacred') T.orders.sacredWeapon = v === '1';
+        if (k === 'offhand') T.orders.offhand = v === '1';
         if (k === 'bonus') { if (v === '0') delete r.bonus; else { const [d, spell] = v.split(':'); const ally = d === 'cast' && ['heal', 'buff', 'cure'].includes(spellKind(spell)) || d === 'bardic_inspiration'; r.bonus = { do: d, ...(spell ? { spell } : {}), ...(d === 'celestial_revelation' ? { form: 'radiance' } : {}), ...(ally ? { target: d === 'bardic_inspiration' ? 'ally_lowest' : 'self' } : {}) }; } }
         if (k === 'btgt' && r.bonus) r.bonus = { ...r.bonus, target: v };
         if (k === 'smwhen') T.orders.smite = { when: v, spell: T.orders.smite?.spell || 'divine_smite', ...(T.orders.smite?.level ? { level: T.orders.smite.level } : {}) };
@@ -496,7 +507,7 @@ export async function boot(o) {
   if (T.view === 'table' && T.n > 1) T.scenes[T.n - 1] = await store.scene(T.n - 1);
   if (T.view === 'table' && T.scene?.status === 'resolved') await verify(T.n);
   document.addEventListener('click', onClick); document.addEventListener('input', onInput);
-  window.__bog5t = { T, render, load, store }; render();
+  window.__bog5t = { T, render, load, store }; installMapFit(); render();
   maybeRecapPopup().catch(e => console.warn('recap popup', e));
   setInterval(() => { if (T.view === 'table' && T.scene?.status === 'open') { const el = N.noDeadline(T.scene) ? null : document.querySelector('.timer'); if (el) el.textContent = fmtLeft(T.scene.cutoffMs - now()); } }, 30000);
   // the GM resolved tonight or opened the next night while this page was open: offer a refresh (never reload mid-typing)

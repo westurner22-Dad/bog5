@@ -94,7 +94,7 @@ export function mapHtml(view, { dest = null, clickable = false, paused = null, i
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const t = terrain[`${x},${y}`];
     const cls = t === 'wall' ? (view.map.water ? 'water' : 'bar') : t === 'difficult' ? 'tbl' : (x + y) % 2 ? 'floor' : 'floor2';
-    cells += `<div class="cell ${cls}" ${clickable && t !== 'wall' ? `data-t="cell" data-x="${x}" data-y="${y}"` : ''}>${x === 0 ? `<i>${y + 1}</i>` : y === 0 ? `<i>${'ABCDEFGHIJ'[x]}</i>` : ''}</div>`;
+    cells += `<div class="cell ${cls}" ${clickable && t !== 'wall' ? `data-t="cell" data-x="${x}" data-y="${y}"` : ''}>${x === 0 ? `<i>${y + 1}</i>` : y === 0 ? `<i>${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[x]}</i>` : ''}</div>`;
   }
   const toks = [...(view.combatants || [])].sort((a, b) => (a.pos[1] - b.pos[1]) || (a.pos[0] - b.pos[0])).map(c => {
     const sz = 38;
@@ -105,7 +105,37 @@ export function mapHtml(view, { dest = null, clickable = false, paused = null, i
   }).join('');
   const destEl = dest ? `<div class="dest" style="left:${dest[0] * 44 + 3}px;top:${dest[1] * 44 + 3}px"></div>` : '';
   const pausedEl = paused ? `<div class="paused"><span>${esc(paused)}</span></div>` : '';
-  return `<div class="map" style="grid-template-columns:repeat(${w},44px);grid-template-rows:repeat(${h},44px);width:${w * 44}px;height:${h * 44}px">${cells}${toks}${destEl}${pausedEl}</div>`;
+  // The grid is always drawn at full size (44px squares) and then scaled to fit the screen width by fitMaps(): the whole field is visible
+  // on a phone. A map that would shrink below MIN_FIT scrolls sideways instead (drag or swipe), and "Zoom in" shows it full size.
+  return `<div class="mapfit" data-mw="${w * 44}" data-mh="${h * 44}"><div class="mapsize"><div class="mapscale"><div class="map" style="grid-template-columns:repeat(${w},44px);grid-template-rows:repeat(${h},44px);width:${w * 44}px;height:${h * 44}px">${cells}${toks}${destEl}${pausedEl}</div></div></div></div><div class="mapbar"><button type="button" class="mapzoom" data-t="mapzoom" aria-pressed="false">Zoom in</button><span class="maphint"></span></div>`;
+}
+
+export const MIN_FIT = 0.45;
+let MAP_ZOOM = false;
+// Scale every map to its container. zoom=true (or a map too wide to fit above MIN_FIT) keeps full size and scrolls.
+export function fitMaps(root = document) {
+  for (const el of root.querySelectorAll('.mapfit')) {
+    const mw = +el.dataset.mw, mh = +el.dataset.mh; const size = el.firstElementChild, scale = size.firstElementChild;
+    const avail = el.clientWidth || mw; const fit = Math.min(1, avail / mw);
+    const zoomed = MAP_ZOOM || fit < MIN_FIT; const k = zoomed ? 1 : fit;
+    scale.style.transform = k === 1 ? '' : `scale(${k})`; size.style.width = `${Math.round(mw * k)}px`; size.style.height = `${Math.round(mh * k)}px`;
+    el.classList.toggle('pan', mw * k > avail + 1); el.classList.toggle('zoomed', MAP_ZOOM);
+    const bar = el.nextElementSibling; const btn = bar?.querySelector('.mapzoom');
+    const hint = bar?.querySelector('.maphint'); if (hint) hint.textContent = MAP_ZOOM ? 'Drag or swipe the map to move it.' : 'The whole field is shown. Zoom in to see it larger.';
+    if (btn) { btn.textContent = MAP_ZOOM ? 'Fit to screen' : 'Zoom in'; btn.setAttribute('aria-pressed', String(MAP_ZOOM)); bar.classList.toggle('shrunk', fit < 1 || MAP_ZOOM); }
+  }
+}
+export function toggleMapZoom() { MAP_ZOOM = !MAP_ZOOM; fitMaps(); }
+// once per page: fit after any redraw or resize, and drag-to-pan with a mouse (touch scrolls natively)
+export function installMapFit() {
+  if (installMapFit.done || typeof document === 'undefined') return; installMapFit.done = true;
+  let q = 0; const soon = () => { cancelAnimationFrame(q); q = requestAnimationFrame(() => fitMaps()); };
+  new MutationObserver(soon).observe(document.body, { childList: true, subtree: true }); addEventListener('resize', soon); addEventListener('orientationchange', soon); soon();
+  let drag = null;
+  document.addEventListener('pointerdown', e => { const el = e.target.closest?.('.mapfit.pan'); if (!el || e.pointerType === 'touch' || e.button !== 0) return; drag = { el, x: e.clientX, y: e.clientY, sl: el.scrollLeft, moved: false }; });
+  addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 4) { drag.moved = true; drag.el.classList.add('dragging'); } if (drag.moved) drag.el.scrollLeft = drag.sl - dx; });
+  addEventListener('pointerup', () => { if (drag?.moved) { const el = drag.el; el.dataset.dragged = '1'; setTimeout(() => { el.classList.remove('dragging'); delete el.dataset.dragged; }, 0); } drag = null; });
+  document.addEventListener('click', e => { const el = e.target.closest?.('.mapfit[data-dragged]'); if (el) { e.stopPropagation(); e.preventDefault(); } }, true);
 }
 
 export function initIcon(c, { isMe = false, pcFallback = '' } = {}) {

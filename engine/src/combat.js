@@ -1,6 +1,6 @@
 // Combat: initiative, turns, attacks, damage, spells, concentration, death saves, battle orders (1 round per
 // night; a mid-round resume finishes that round and stops at the boundary) with stop triggers, absentee stances, and pause/resume at the 9 PM PT cutoff. Each turn is one event.
-import { deriveSheet, mod } from './character.js';
+import { deriveSheet, mod, twoWeaponOn } from './character.js';
 import { itemDef, componentFor } from './rules/items.js';
 import { spellModel, cantripDice } from './rules/spellEffects.js';
 import { CONDITIONS, flag } from './rules/conditions.js';
@@ -17,7 +17,8 @@ const C = (g, uid) => enc(g)?.combatants[uid];
 const base = c => (c.kind === 'pc' ? ['chars', c.cid] : ['encounter', 'combatants', c.uid]);
 const obj = (g, c) => g.get(base(c));
 const ch = (g, c) => g.state.chars[c.cid];
-const sheet = (g, c) => deriveSheet(ch(g, c));
+// From the two-weapon night on, a weapon in the off-hand slot is not a normal attack choice: it is only used for the off-hand attack.
+const sheet = (g, c) => { const s = deriveSheet(ch(g, c)); return twoWeaponOn(g) && s.attacks.some(a => a.offhand) ? { ...s, attacks: s.attacks.filter(a => !a.offhand), offhandAttacks: s.attacks.filter(a => a.offhand) } : s; };
 export const hpOf = (g, c) => obj(g, c).hp.cur;
 const maxHp = (g, c) => (c.kind === 'pc' ? sheet(g, c).hpMax : c.maxHp);
 const conds = (g, c) => obj(g, c).conditions || [];
@@ -730,6 +731,8 @@ function pcTurn(g, T, c, o) {
   c = C(g, c.uid); if (!conscious(g, c)) return;
   doAction(g, T, c, act, target);
   if (o.actionSurge && sheet(g, c).resources.action_surge?.left > 0 && foesOf(g, c).some(f => up(g, f))) { g.set(['chars', c.cid, 'resSpent', 'action_surge'], (c0.resSpent.action_surge || 0) + 1); say(g, `${c.name} uses Action Surge!`); doAction(g, T, c, act, pickTarget(g, c, act.target)); }
+  // two-weapon fighting (orders.offhand): the off-hand attack comes after the Attack action
+  if (o.offhand && twoWeaponOn(g) && ['this round', 'repeating orders'].includes(plan.src)) { c = C(g, c.uid); if (conscious(g, c)) offhandAttack(g, T, c, act); }
   // free bonus: monk Martial Arts strike, spiritual weapon
   c = C(g, c.uid);
   if (T.flurry && conscious(g, c)) { const n = c0.level >= 10 ? 3 : 2; for (let i = 0; i < n; i++) { const t = pickTarget(g, c, 'nearest'); if (t && D(g, C(g, c.uid), t) <= 5) attack(g, T, C(g, c.uid), t, sheet(g, c).attacks.find(a => a.weapon === 'unarmed')); } }
@@ -790,6 +793,21 @@ function attackOptions(g, c) {
     const ev = avg(cantripDice(m, c0.level)) * (m.beamsAt ? 1 : 1) + (m.kind === 'attack' ? sm.atk : sm.dc - 8) / 2 + (c0.choices.invocations?.includes('agonizing_blast') && id === 'eldritch_blast' ? s.mods.cha : 0);
     const o = { ev, range: r, cantrip: id, reach: r }; if (r <= 5) { if (!melee || ev > melee.ev) melee = o; } else if (!ranged || ev > ranged.ev) ranged = o; }
   return { melee, ranged };
+}
+// 2024 Two-Weapon Fighting: after the Attack action with a Light melee weapon, one extra attack with a different Light melee weapon in the
+// other hand, as a Bonus Action. No ability modifier on its damage unless the Two-Weapon Fighting style (or the modifier is negative).
+// Nick mastery on the off-hand weapon makes it part of the Attack action instead (no Bonus Action used), once per turn.
+function offhandAttack(g, T, c, act) {
+  const s = sheet(g, c); const off = (s.offhandAttacks || [])[0]; const main = s.attacks.find(a => a.slot === 'main');
+  if (act.do !== 'attack') { say(g, `${c.name} can't make an off-hand attack: it needs the Attack action.`); return; }
+  if (!off || !main || !main.melee || !main.light || !off.light) { say(g, `${c.name} can't make an off-hand attack: it takes a Light melee weapon in each hand.`); return; }
+  const nick = off.mastery === 'nick';
+  if (nick ? T.nickUsed : T.bonusUsed) { say(g, `${c.name} has no ${nick ? 'Nick attack' : 'bonus action'} left for the off-hand attack.`); return; }
+  let t = pickTarget(g, c, act.target || 'nearest'); if (!t || !up(g, t) || D(g, c, t) > off.reach) t = foesOf(g, c).filter(f => up(g, f) && D(g, c, f) <= off.reach).sort((x, y) => D(g, c, x) - D(g, c, y))[0] || null;
+  if (!t) { say(g, `${c.name} has no foe in reach for the off-hand attack.`); return; }
+  if (nick) T.nickUsed = true; else T.bonusUsed = true;
+  say(g, `${c.name} attacks with the off-hand ${off.name}${nick ? ' (Nick: part of the Attack action)' : ' (bonus action)'}.`);
+  attack(g, T, C(g, c.uid), t, { ...off, name: `${off.name}, off hand` });
 }
 function attackAction(g, T, c, target, act) {
   { const o = attackOptions(g, c); const d = D(g, c, target); const pick = T.mode === 'ranged' ? o.ranged : o.melee; const alt = T.mode === 'ranged' ? o.melee : o.ranged;

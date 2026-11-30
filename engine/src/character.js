@@ -6,6 +6,10 @@ import { itemDef } from './rules/items.js';
 import SRD from '../srd/data/srd.js';
 
 export const mod = s => Math.floor((s - 10) / 2);
+// Two-weapon fighting (Wes, Nov 29): a Light weapon in the off-hand slot and an off-hand attack in battle orders. Night-gated so every earlier
+// replay is untouched: before this night an off-slot weapon behaves exactly as it always did.
+export const TWO_WEAPON_NIGHT = 60;
+export const twoWeaponOn = g => ((g?.state?.meta?.night) || 0) >= TWO_WEAPON_NIGHT;
 export const SLOTS = ['armor', 'off', 'main', 'ranged', 'head', 'cloak', 'neck', 'hands', 'ring1', 'ring2', 'belt', 'feet'];
 let uidN = 0; export const newUid = (p = 'i') => `${p}${(++uidN).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -176,9 +180,11 @@ export function deriveSheet(ch) {
     if (!d.melee && hasFeat('archery')) parts.push({ src: 'Archery', v: 2 });
     let dice = d.dice; if (monkWeapon(d)) { const ma = martialArtsDie(L); if (avg(ma) > avg(dice)) dice = ma; }
     const twoHanded = d.versatile && !eq.find(x => x.inst.slot === 'off'); if (twoHanded) dice = d.versatile;
-    const dmgParts = [{ src: ab.toUpperCase(), v: m[ab] }]; if (d.plus) dmgParts.push({ src: `+${d.plus} weapon`, v: d.plus });
+    // off-hand weapon (2024 rules): no ability modifier on the damage unless it is negative, or you have the Two-Weapon Fighting style
+    const off = slot === 'off' && d.melee; const dmgMod = off && !hasFeat('two_weapon_fighting') ? Math.min(0, m[ab]) : m[ab];
+    const dmgParts = [{ src: off && dmgMod !== m[ab] ? `${ab.toUpperCase()} (off hand: not added)` : ab.toUpperCase(), v: dmgMod }]; if (d.plus) dmgParts.push({ src: `+${d.plus} weapon`, v: d.plus });
     attacks.push({ uid: inst.uid, slot, name: d.name, weapon: d.id, ability: ab, proficient: prof, toHit: parts.reduce((a, p) => a + p.v, 0), parts, dice, dmgBonus: dmgParts.reduce((a, p) => a + p.v, 0), dmgParts,
-      type: d.type, mastery: wmasteries.has(d.id) ? d.mastery : null, properties: d.properties, melee: d.melee, range: d.range, ammo: d.ammo, light: d.properties.includes('light'), heavy: d.properties.includes('heavy'), twoHanded: d.properties.includes('two_handed') || !!twoHanded, magical: !!d.plus, reach: d.properties.includes('reach') ? 10 : 5 });
+      type: d.type, mastery: wmasteries.has(d.id) ? d.mastery : null, properties: d.properties, melee: d.melee, range: d.range, ammo: d.ammo, light: d.properties.includes('light'), ...(off ? { offhand: true } : {}), heavy: d.properties.includes('heavy'), twoHanded: d.properties.includes('two_handed') || !!twoHanded, magical: !!d.plus, reach: d.properties.includes('reach') ? 10 : 5 });
   };
   for (const x of eq) if (x.d.kind === 'weapon' && ['main', 'off', 'ranged'].includes(x.inst.slot)) pushAtk(x.inst, x.d, x.inst.slot);
   { const ma = ch.cls === 'monk'; const ab = ma && m.dex > m.str ? 'dex' : 'str'; const dice = ma ? martialArtsDie(L) : '0d1';

@@ -78,6 +78,12 @@ export function actionFeatures(c, s) {
   return out;
 }
 
+// Two-weapon fighting (from TWO_WEAPON_NIGHT): what the sheet holds. ready = a Light melee weapon in each hand.
+export function twoWeaponStatus(s) {
+  const main = (s.attacks || []).find(a => a.slot === 'main'); const off = (s.attacks || []).find(a => a.offhand);
+  return { main, off, show: !!(main && main.melee && main.light), ready: !!(main && main.melee && main.light && off && off.light), nick: off?.mastery === 'nick' };
+}
+
 export function canSacredWeapon(c, s) {
   return c.cls === 'paladin' && c.subclass === 'devotion' && (s.resources?.channel_divinity?.left || 0) > 0 && !(c.effects || []).some(e => e.id === 'sacred_weapon');
 }

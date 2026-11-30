@@ -303,6 +303,16 @@ ol.pbp li.hi{color:#f0d58a;font-weight:700}
 ol.pbp li.ord{color:#b89b62;font-style:italic}
 /* battle map (from mockup 06) */
 .map{position:relative;display:grid;border-radius:8px;overflow:visible;border:2px solid #0f0a06;margin:8px auto 0}
+.mapfit{position:relative;width:100%;margin:8px 0 0;overflow-x:hidden;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.mapfit.pan{overflow-x:auto;cursor:grab;touch-action:pan-x pan-y}
+.mapfit.dragging{cursor:grabbing;user-select:none}
+.mapsize{margin:0 auto;position:relative}
+.mapscale{transform-origin:0 0;width:max-content}
+.mapscale .map{margin:0}
+.mapbar{display:flex;align-items:center;gap:8px;margin:6px 6px 0;font:600 10.5px "Alegreya Sans",sans-serif;color:#b89b62}
+.mapbar:not(.shrunk) .mapzoom,.mapbar:not(.shrunk) .maphint{display:none}
+.mapzoom{flex:none;font:700 11px "Alegreya Sans",sans-serif;color:#f0d58a;background:rgba(0,0,0,.3);border:1px solid #8e6a1e;border-radius:12px;padding:4px 10px;cursor:pointer}
+.maphint{opacity:.85}
 .cell{position:relative;border-right:1px solid rgba(0,0,0,.22);border-bottom:1px solid rgba(0,0,0,.22)}
 .cell i{position:absolute;left:3px;top:1px;font:600 8px "Alegreya Sans",sans-serif;color:rgba(255,255,255,.45);font-style:normal}
 .cell.floor{background:repeating-linear-gradient(0deg,#8a6438 0 9px,#7d5a31 9px 11px)}

@@ -1,6 +1,6 @@
 // Out-of-combat commands: party setup, inventory/equip/attune, shop, potions & scrolls, spellbook copying,
 // rests (Hit Point Dice, resources), supplies (rations, water, torches), XP/level-up, death & return.
-import { createCharacter, deriveSheet, makeItem, mod, SLOTS, classSpellList } from './character.js';
+import { createCharacter, deriveSheet, makeItem, mod, SLOTS, classSpellList, twoWeaponOn } from './character.js';
 import { itemDef } from './rules/items.js';
 import { CLASSES, PB, XP_TABLE, levelForXp, slotsFor } from './rules/classes.js';
 import { SCROLL_DC, sellValue, isMagic, componentFor } from './rules/items.js';
@@ -45,6 +45,8 @@ export function equip(g, cid, uid, slot) {
   slot = slot || d.slot; if (d.slot === 'ring') slot = slot === 'ring' || !slot ? (c.inventory.some(x => x.slot === 'ring1') ? 'ring2' : 'ring1') : slot;
   need(SLOTS.includes(slot), `can't equip ${d.name}`); const inB = g.state.encounter?.status === 'active' || g.state.encounter?.status === 'awaiting_orders';
   need(!(inB && (d.kind === 'armor' || slot === 'armor')), "armor can't be donned during a battle");
+  // a weapon in the off hand (two-weapon fighting, from the gated night on): Light melee only; it takes the shield's place
+  if (slot === 'off' && d.kind === 'weapon') { need(twoWeaponOn(g), 'two-weapon fighting is not on yet'); need(d.melee && d.properties.includes('light') && !d.properties.includes('two_handed'), `${d.name} is not a Light melee weapon: only Light weapons go in the off hand`); }
   if (d.kind === 'weapon' && d.properties.includes('two_handed')) need(!c.inventory.some(x => x.slot === 'off'), 'two-handed: free your off hand first');
   return g.event('equip', { cid, uid, slot }, () => { const l = clone(c.inventory); for (const x of l) if (x.slot === slot) x.slot = null; l[i].slot = slot; if (slot === 'off') for (const x of l) if (x.slot === 'main' && itemDef(x).properties?.includes('two_handed')) x.slot = null; setInv(g, cid, l); });
 }

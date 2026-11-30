@@ -5,7 +5,7 @@
 import * as SH from '../engine/src/shop.js';
 import * as L from '../engine/src/loot.js';
 import { Game } from '../engine/src/game.js';
-import { deriveSheet } from '../engine/src/character.js';
+import { deriveSheet, TWO_WEAPON_NIGHT } from '../engine/src/character.js';
 import { itemDef, sellValue } from '../engine/src/rules/items.js';
 import { questBoard } from './content/sidequests.js';
 import { currentMissions, pickWriteIn, GUILD_SHOP_ID } from './content/missions.js';
@@ -37,7 +37,7 @@ function cartCard(P) {
   const T = X.T; if (!T.cart?.length) return ''; const c0 = st().chars[me().cid];
   const row = (l, i) => { const nm = l.op === 'buy' ? itemDef(SH.instOf(l.key).inst).name + (SH.instOf(l.key).qty > 1 ? ` \u00d7${SH.instOf(l.key).qty}` : '') : l.what || l.op;
     const pr = l.op === 'buy' && shopId() ? SH.priceOf(st(), shopId(), l.key).total : null; const sv = l.op === 'sell' ? sellValue(st().chars[me().cid].inventory.find(i => i.uid === l.uid) || {}) : null;
-    return `<li><span style="flex:1;min-width:0">${esc({ buy: 'Buy', sell: 'Sell', equip: 'Equip', unequip: 'Unequip', use: 'Drink', identify: 'Cast Identify on', claim: 'Claim' }[l.op] || l.op)} ${esc(l.op === 'buy' ? nm : l.label || '')}${pr != null ? ` <b class="meta">\u00b7 ${gp(pr)}</b>` : sv ? ` <b class="meta" style="color:#2f6a2c">\u00b7 +${gp(sv)}</b>` : ''}${P.lines[i] && !P.lines[i].ok ? `<div class="meta warn">\u2717 ${esc(P.lines[i].why)}</div>` : ''}</span><button class="btn ghost sm" data-t="cartrm" data-v="${i}" style="width:auto;padding:5px 8px">\u2715</button></li>`; };
+    return `<li><span style="flex:1;min-width:0">${esc({ buy: 'Buy', sell: 'Sell', equip: 'Equip', unequip: 'Unequip', use: 'Drink', identify: 'Cast Identify on', claim: 'Claim' }[l.op] || l.op)} ${esc(l.op === 'buy' ? nm : l.label || '')}${l.op === 'equip' && l.slot === 'off' ? ' <small>(off hand)</small>' : ''}${pr != null ? ` <b class="meta">\u00b7 ${gp(pr)}</b>` : sv ? ` <b class="meta" style="color:#2f6a2c">\u00b7 +${gp(sv)}</b>` : ''}${P.lines[i] && !P.lines[i].ok ? `<div class="meta warn">\u2717 ${esc(P.lines[i].why)}</div>` : ''}</span><button class="btn ghost sm" data-t="cartrm" data-v="${i}" style="width:auto;padding:5px 8px">\u2715</button></li>`; };
   const bad = P.lines.filter(l => !l.ok).length; const d = P.c.coin - c0.coin;
   return `<div class="card" id="cart"><h2>Your cart \u00b7 ${T.cart.length}</h2><ul class="list">${T.cart.map(row).join('')}</ul>
    <div class="row" style="margin-top:8px"><span class="meta">Coin ${gp(c0.coin)} \u2192 <b>${gp(P.c.coin)}</b> (${d >= 0 ? '+' : '\u2212'}${gp(Math.abs(d))})${P.s.ac.v !== deriveSheet(c0).ac.v ? ` \u00b7 AC ${deriveSheet(c0).ac.v} \u2192 <b>${P.s.ac.v}</b>` : ''}</span></div>
@@ -78,6 +78,7 @@ function packCard(c, s) {
     const sv = sellValue(it); if (sh && sv) tags.push([`sells for ${gp(sv)}${n > 1 ? ' each' : ''}${d.fullValue ? ' (full value)' : ''}`, '']);
     if (open()) { const slot = ['armor', 'shield', 'weapon'].includes(d.kind) || (d.slot && d.kind !== 'consumable') ? 1 : 0;
       if (slot && !it.unid) btn.push(`<button class="btn sm" data-t="cart" data-v="equip" data-k="${it.uid}">Equip</button>`);
+      if (d.kind === 'weapon' && d.melee && d.properties.includes('light') && !d.properties.includes('two_handed') && !it.unid && (X.T.n || 0) >= TWO_WEAPON_NIGHT) btn.push(`<button class="btn sm" data-t="cart" data-v="equipoff" data-k="${it.uid}">Equip off hand</button>`);
       if (d.use?.heal && !/greater|superior|supreme/.test(d.id) && c.hp.cur < s.hpMax) btn.push(`<button class="btn sm" data-t="cart" data-v="use" data-k="${it.uid}">Drink</button>`);
       if (sh && sv) btn.push(`<button class="btn ghost sm" data-t="cart" data-v="sell" data-k="${it.uid}">Sell</button>`);
       if (it.unid && rest) btn.push(`<button class="btn ${rp.identify === it.uid ? 'gold' : 'ghost'} sm" data-t="restpick" data-v="identify" data-k="${it.uid}">${rp.identify === it.uid ? '\u2713 Study on rest' : 'Study on rest'}</button>`);
@@ -177,7 +178,8 @@ export async function onGearClick(t, v, k, b) {
   if (t === 'cartrm') { T.cart = T.cart.filter((_, i) => i !== +v); return 'save'; }
   if (t === 'claim') { T.cart = [...(T.cart || []), { op: 'claim', lid: v }]; return 'save'; }
   if (t === 'cart') { const c = st().chars[me().cid]; const it = c.inventory.find(i => i.uid === k); const label = it ? itemDef(it).name : '';
-    T.cart = [...(T.cart || []).filter(l => !(l.uid === k && ['equip', 'unequip'].includes(l.op) && ['equip', 'unequip'].includes(v))), { op: v, uid: k, label, ...(v === 'identify' ? { owner: me().cid } : {}) }]; return 'save'; }
+    const off = v === 'equipoff'; if (off) v = 'equip';
+    T.cart = [...(T.cart || []).filter(l => !(l.uid === k && ['equip', 'unequip'].includes(l.op) && ['equip', 'unequip'].includes(v))), { op: v, uid: k, label, ...(off ? { slot: 'off' } : {}), ...(v === 'identify' ? { owner: me().cid } : {}) }]; return 'save'; }
   if (t === 'restpick') { const cur = { ...(T.restPick || {}) }; const was = cur[v] === k; delete cur.identify; delete cur.attune; T.restPick = was ? cur : { ...cur, [v]: k }; return 'save'; }
   if (t === 'lootpick') { T.lootPick = { ...(T.lootPick || {}), [k]: v }; return 'save'; }
   if (t === 'issuetab') { T.issueTab = v; return 'render'; }
