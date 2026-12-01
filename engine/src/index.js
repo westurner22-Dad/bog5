@@ -14,4 +14,4 @@ export { CONDITIONS } from './rules/conditions.js';
 export * as forge from './forge.js';
 export { classGearOptions, backgroundGearOptions, startingInventory, starterShop, PACKS } from './startingGear.js';
 export { POINT_BUY, STANDARD_ARRAY, ABILITIES, SKILLS } from './rules/origins.js';
-export { classSpellList, TWO_WEAPON_NIGHT, twoWeaponOn } from './character.js';
+export { classSpellList, TWO_WEAPON_NIGHT, twoWeaponOn, MARGIN_DAMAGE_NIGHT, marginDamageOn } from './character.js';

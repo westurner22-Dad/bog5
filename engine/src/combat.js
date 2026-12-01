@@ -1,6 +1,6 @@
 // Combat: initiative, turns, attacks, damage, spells, concentration, death saves, battle orders (1 round per
 // night; a mid-round resume finishes that round and stops at the boundary) with stop triggers, absentee stances, and pause/resume at the 9 PM PT cutoff. Each turn is one event.
-import { deriveSheet, mod, twoWeaponOn } from './character.js';
+import { deriveSheet, mod, twoWeaponOn, marginDamageOn, MARGIN_DAMAGE_NIGHT } from './character.js';
 import { itemDef, componentFor } from './rules/items.js';
 import { spellModel, cantripDice } from './rules/spellEffects.js';
 import { CONDITIONS, flag } from './rules/conditions.js';
@@ -59,8 +59,13 @@ const squaresBudget = (g, ft) => { const sq = squareFt(g); return sq === 5 ? ft 
 // List item 4: enemy AC flattened by difficulty; attack bonuses drop by the same amount the AC dropped (never raised).
 // Content may tag a foe tier: 'Easy' | 'Medium' | 'Hard'; untagged bosses are Hard, everyone else Medium.
 export const ENEMY_AC = { Easy: 8, Medium: 10, Hard: 13 };
-export function flattenFoe(tpl, f = {}) {
-  const tier = ENEMY_AC[f.tier] ? f.tier : f.boss ? 'Hard' : 'Medium'; const ac = ENEMY_AC[tier]; const drop = Math.max(0, tpl.ac - ac);
+// Enemy AC by hit rate (Wes, Dec 1 2026, from Night 67 on; battles started on Nights 20-66 keep the table above). Hit rate for a +5 party
+// attacker is (26 - AC) / 20, so: Easy / side-board fights 70% = AC 12, main-quest fights 65% = AC 13, boss fights 60% = AC 14.
+// Content can nudge a foe with acAdj (-1, 0 or +1: soft or small foes -1, armoured or hard-to-hit foes +1), so a side-board crowd runs AC 11 to 12.
+// Untagged foes are Medium (main quest), untagged bosses are Hard. Attack bonuses still drop by whatever the AC fell from the template.
+export const ENEMY_AC_V3 = { Easy: 12, Medium: 13, Hard: 14 };
+export function flattenFoe(tpl, f = {}, v3 = false) {
+  const table = v3 ? ENEMY_AC_V3 : ENEMY_AC; const tier = table[f.tier] ? f.tier : f.boss ? 'Hard' : 'Medium'; const ac = table[tier] + (v3 ? Math.max(-1, Math.min(1, +f.acAdj || 0)) : 0); const drop = Math.max(0, tpl.ac - ac);
   // Wes, Nov 19 2026: attack bonuses drop with AC but never below +0; ones already at +0 or lower stay as they are
   return { ...tpl, ac, attacks: (tpl.attacks || []).map(a => ({ ...a, toHit: a.toHit > 0 ? Math.max(0, a.toHit - drop) : a.toHit })), ...(f.metal ? { metalBody: true } : {}) };
 }
@@ -113,6 +118,15 @@ function d20Test(g, c, kind, { adv = false, dis = false, why = '' } = {}) {
   if (kind !== 'check' && effects(g, c).some(e => e.id === 'bless')) { const b = g.roll('1d4', {}, 'Bless').total; bonus += b; parts.push({ src: 'Bless', v: b }); }
   if (kind !== 'check' && effects(g, c).some(e => e.id === 'bane')) { const b = g.roll('1d4', {}, 'Bane').total; bonus -= b; parts.push({ src: 'Bane', v: -b }); }
   return { ...r, bonus, parts };
+}
+// Margin-of-success damage (Nights 67+): margin 4 or less is a glancing -2 (never below 1), 5 to 9 is solid (no change), 10 or more is heavy +2.
+export const marginBand = m => (m <= 4 ? { band: 'glancing', adj: -2 } : m >= 10 ? { band: 'heavy', adj: 2 } : { band: 'solid', adj: 0 });
+const marginTag = (band, margin, adj) => ` [${band}, margin ${margin}${adj ? `: ${adj > 0 ? '+' : ''}${adj} damage` : ''}]`;
+// a failed damaging save: margin = DC - the save total (an auto-fail counts as a total of 0)
+export function failedSave(g, v, r, dc) {
+  if (!marginDamageOn(g) || !(v > 0) || r.ok) return { v, tag: '', adj: 0, band: null, margin: null };
+  const margin = dc - (r.total || 0); const { band, adj } = marginBand(margin);
+  return { v: adj < 0 ? Math.max(1, v + adj) : v + adj, tag: marginTag(band, margin, adj), adj, band, margin };
 }
 function saveRoll(g, c, ab, dc, why) {
   if (['str', 'dex'].includes(ab) && flag(conds(g, c), 'autoFailStrDex')) { say(g, `${c.name} auto-fails the ${ab.toUpperCase()} save (${why}).`); return { ok: false, total: 0, auto: true }; }
@@ -290,7 +304,11 @@ export function attack(g, T, a, t, atk, opt = {}) {
   } else main = g.roll(dice, { crit }, `${atk.name} damage`);
   const byType = { [atk.type]: Math.max(0, main.total) };
   for (const [e, ty] of extra) byType[ty] = (byType[ty] || 0) + g.roll(e, { crit }, ty + ' extra').total;
-  say(g, label + (crit ? ' — CRITICAL HIT!' : ' — hit.') + ` ${Object.entries(byType).map(([k, v]) => `${v} ${k}`).join(' + ')}${extra.length ? ` (${extra.map(x => x[2]).join(', ')})` : ''}.`);
+  let mgn = null; // margin-of-success damage (Nights 67+): a natural-20 auto-hit is never glancing, and the bonus stacks on top of a crit
+  if (marginDamageOn(g)) { const margin = crit && r.nat >= critRange ? Math.max(total - ac, 5) : total - ac; const { band, adj } = marginBand(margin); mgn = { margin, band, adj };
+    if (adj > 0) byType[atk.type] = (byType[atk.type] || 0) + adj;
+    else if (adj < 0) { const others = Object.entries(byType).some(([k, v]) => k !== atk.type && v > 0); byType[atk.type] = Math.max(others ? 0 : 1, (byType[atk.type] || 0) + adj); } }
+  say(g, label + (crit ? ' — CRITICAL HIT!' : ' — hit.') + ` ${Object.entries(byType).map(([k, v]) => `${v} ${k}`).join(' + ')}${extra.length ? ` (${extra.map(x => x[2]).join(', ')})` : ''}.${mgn ? marginTag(mgn.band, mgn.margin, mgn.adj) : ''}`);
   // target reactions that reduce attack damage
   if (t.kind === 'pc' && C(g, t.uid).reaction && up(g, t)) { const tc0 = ch(g, t); const tot = Object.values(byType).reduce((x, y) => x + y, 0);
     if (tc0.cls === 'rogue' && tc0.level >= 5 && T.orders?.[t.cid]?.reactions?.uncanny_dodge !== false) { for (const k of Object.keys(byType)) byType[k] = Math.floor(byType[k] / 2); g.set(['encounter', 'combatants', t.uid, 'reaction'], false); say(g, `${t.name} uses Uncanny Dodge: damage halved.`); }
@@ -300,7 +318,7 @@ export function attack(g, T, a, t, atk, opt = {}) {
   if (pc && up(g, C(g, t.uid)) && ch(g, a).cls === 'monk' && ch(g, a).level >= 5 && atk.melee && !atk.spell && !T.stunUsed && T.orders?.[a.cid]?.stunningStrike && P.resources.focus?.left > 0) { T.stunUsed = true; g.set(['chars', a.cid, 'resSpent', 'focus'], (ch(g, a).resSpent.focus || 0) + 1); const sr = saveRoll(g, C(g, t.uid), 'con', 8 + P.mods.wis + P.pb, 'Stunning Strike'); if (!sr.ok) { addCond(g, C(g, t.uid), { id: 'stunned', src: a.uid, untilSrcTurn: true }); say(g, `${t.name} is Stunned.`); } else addEff(g, C(g, t.uid), { id: 'stun_half_speed', src: a.uid, rounds: 1 }); }
   // mastery riders (pc)
   if (pc && atk.mastery && up(g, t)) mastery(g, a, t, atk, P);
-  return { hit: true, crit, dealt };
+  return { hit: true, crit, dealt, ...(mgn ? { margin: mgn.margin, marginBand: mgn.band, marginAdj: mgn.adj } : {}) };
 }
 const fmt = n => (n >= 0 ? '+' + n : '' + n);
 function mastery(g, a, t, atk, P) {
@@ -370,7 +388,8 @@ function applySaveBurst(g, T, { center, radius = 5, save, dc, dice, type, half =
     const r = saveRoll(g, tt, save, dc, why);
     let v = r.ok ? (half || (evoker && cantrip) ? Math.floor(dmg / 2) : 0) : dmg;
     if (save === 'dex' && tt.kind === 'pc' && ((ch(g, tt).cls === 'rogue' && ch(g, tt).level >= 7) || (ch(g, tt).cls === 'monk' && ch(g, tt).level >= 7)) && half && conscious(g, tt)) v = r.ok ? 0 : Math.floor(dmg / 2);
-    say(g, `${tt.name} ${r.ok ? 'saves' : 'fails'} (${r.total} vs DC ${dc}): ${v} ${type}.`);
+    const fs = failedSave(g, v, r, dc); v = fs.v;
+    say(g, `${tt.name} ${r.ok ? 'saves' : 'fails'} (${r.total} vs DC ${dc}): ${v} ${type}.${fs.tag}`);
     if (v) applyDamage(g, T, tt, v, type, { magical: true });
   }
 }
@@ -386,8 +405,8 @@ function applyScriptedSaveBurst(g, T, sb) {
     for (const uid of sb.uids) {
       const tt = C(g, uid); if (!tt || !up(g, tt)) continue;
       const r = saveRoll(g, tt, save, dc, why);
-      let v = r.ok ? (half ? Math.floor(dmg / 2) : 0) : dmg;
-      say(g, `${tt.name} ${r.ok ? 'saves' : 'fails'} (${r.total} vs DC ${dc}): ${v} ${type}.`);
+      let v = r.ok ? (half ? Math.floor(dmg / 2) : 0) : dmg; const fs = failedSave(g, v, r, dc); v = fs.v;
+      say(g, `${tt.name} ${r.ok ? 'saves' : 'fails'} (${r.total} vs DC ${dc}): ${v} ${type}.${fs.tag}`);
       if (v) applyDamage(g, T, tt, v, type, { magical: true });
     }
     return;
@@ -468,7 +487,7 @@ export function castSpell(g, T, c, id, L, targets, opt = {}) {
     case 'save': {
       const d = dmgDice(m.dice, m.upcast); const dmg = g.roll(d, {}, sp.name + ' damage').total + affinity(g, c, m.type, T);
       for (const t of targets) { const tt = C(g, t.uid); if (!up(g, tt)) continue; const r = saveRoll(g, tt, m.save, dc, sp.name); let v = r.ok ? (m.half || (evoker && sp.level === 0) ? Math.floor(dmg / 2) : 0) : dmg;
-        if (m.save === 'dex' && tt.kind === 'pc' && ((ch(g, tt).cls === 'rogue' && ch(g, tt).level >= 7) || (ch(g, tt).cls === 'monk' && ch(g, tt).level >= 7)) && m.half && conscious(g, tt)) v = r.ok ? 0 : Math.floor(dmg / 2); say(g, `${tt.name} ${r.ok ? 'saves' : 'fails'} (${r.total} vs DC ${dc}): ${v} ${m.type}.`); if (v) applyDamage(g, T, tt, v, m.type, { magical: true }); }
+        if (m.save === 'dex' && tt.kind === 'pc' && ((ch(g, tt).cls === 'rogue' && ch(g, tt).level >= 7) || (ch(g, tt).cls === 'monk' && ch(g, tt).level >= 7)) && m.half && conscious(g, tt)) v = r.ok ? 0 : Math.floor(dmg / 2); const fs = failedSave(g, v, r, dc); v = fs.v; say(g, `${tt.name} ${r.ok ? 'saves' : 'fails'} (${r.total} vs DC ${dc}): ${v} ${m.type}.${fs.tag}`); if (v) applyDamage(g, T, tt, v, m.type, { magical: true }); }
       break; }
     case 'heal': { for (const t of targets) { const amt = g.roll(dmgDice(m.dice, m.upcast), {}, sp.name).total + (m.addMod ? smod : 0) + (life ? 2 + L : 0); heal(g, t, amt, sp.name + (life ? ' + Disciple of Life' : '')); } break; }
     case 'buff': {
@@ -504,7 +523,7 @@ export function startEncounter(g, { name, map = { w: 16, h: 12, terrain: {} }, p
   return g.event('battle_start', { name }, () => {
     const cmb = {};
     for (const p of party) { const c0 = g.state.chars[p.cid]; cmb[p.cid] = { uid: p.cid, cid: p.cid, kind: 'pc', side: 'party', name: c0.name, pos: p.pos, size: 1, reaction: true }; }
-    const v2 = (g.state.meta?.night || 0) >= RULES_V2_NIGHT; const tpl = f => (v2 ? flattenFoe(monsterTemplate(f.monster, { name: f.name || null }), f) : monsterTemplate(f.monster, { name: f.name || null }));
+    const v2 = (g.state.meta?.night || 0) >= RULES_V2_NIGHT; const v3 = marginDamageOn(g); const tpl = f => (v2 ? flattenFoe(monsterTemplate(f.monster, { name: f.name || null }), f, v3) : monsterTemplate(f.monster, { name: f.name || null }));
     foes.forEach((f, i) => { const uid = f.uid || `f${i + 1}`; cmb[uid] = { uid, side: 'foe', ...tpl(f), name: f.name || `${monsterTemplate(f.monster).name} ${i + 1}`, pos: f.pos, boss: !!f.boss, tactics: f.tactics || {}, reaction: true, ...(f.defeatText ? { defeatText: f.defeatText } : {}) }; });
     g.set(['encounter'], { name, location, map, round: 1, turn: 0, order: [], combatants: cmb, status: 'active', stop: null, batch: null, script, ammoSpent: {}, startedNight: g.state.meta.night, pause: null, xpAwarded: false });
     // initiative
@@ -607,7 +626,7 @@ export function takeTurn(g, uid, orders) {
   try {
     // round-start script (new enemies)
     if (e.turn === 0) for (const s of e.script || []) if (s.round === e.round && !s.done) {
-      if (s.add) { s.add.forEach((f, i) => { const u = f.uid || `r${e.round}_${i}`; g.set(['encounter', 'combatants', u], { uid: u, side: 'foe', ...(rulesV2(g) ? flattenFoe(monsterTemplate(f.monster), f) : monsterTemplate(f.monster)), name: f.name || monsterTemplate(f.monster).name, pos: f.pos, boss: !!f.boss, tactics: f.tactics || {}, reaction: true, init: 0 }); g.set(['encounter', 'order'], [...enc(g).order, u]); }); }
+      if (s.add) { s.add.forEach((f, i) => { const u = f.uid || `r${e.round}_${i}`; g.set(['encounter', 'combatants', u], { uid: u, side: 'foe', ...(rulesV2(g) ? flattenFoe(monsterTemplate(f.monster), f, (enc(g).startedNight || 0) >= MARGIN_DAMAGE_NIGHT) : monsterTemplate(f.monster)), name: f.name || monsterTemplate(f.monster).name, pos: f.pos, boss: !!f.boss, tactics: f.tactics || {}, reaction: true, init: 0 }); g.set(['encounter', 'order'], [...enc(g).order, u]); }); }
       if (s.saveBurst) { if (s.text) say(g, s.text); applyScriptedSaveBurst(g, T, s.saveBurst); }
       g.set(['encounter', 'script', e.script.indexOf(s), 'done'], true);
       if (s.add) { say(g, `Round ${e.round}: ${s.text || 'new enemies arrive'}!`); trig(g, 'new_enemy', s.text || 'reinforcements'); }
@@ -623,7 +642,7 @@ export function takeTurn(g, uid, orders) {
         c = C(g, uid); if (up(g, c)) { const r = saveRoll(g, c, 'con', burn.dc, 'Searing Smite'); if (r.ok) { remEff(g, c, e => e.id === 'searing_smite'); say(g, `${c.name} throws off Searing Smite (CON ${r.total} vs DC ${burn.dc}).`); } else say(g, `${c.name} still burns (CON ${r.total} vs DC ${burn.dc}).`); }
       } }
       // Spirit-guardians style auras hurt enemies starting their turn inside
-      for (const f of foesOf(g, c)) for (const a of effects(g, f).filter(x => x.id === 'aura')) if (up(g, f) && D(g, f, c) <= a.radius && up(g, c)) { const r = saveRoll(g, c, a.save, a.dc, 'aura'); const dmg = g.roll(a.dice, {}, 'aura').total; applyDamage(g, T, c, r.ok ? Math.floor(dmg / 2) : dmg, a.type, { magical: true }); }
+      for (const f of foesOf(g, c)) for (const a of effects(g, f).filter(x => x.id === 'aura')) if (up(g, f) && D(g, f, c) <= a.radius && up(g, c)) { const r = saveRoll(g, c, a.save, a.dc, 'aura'); const dmg = g.roll(a.dice, {}, 'aura').total; const fs = failedSave(g, r.ok ? Math.floor(dmg / 2) : dmg, r, a.dc); applyDamage(g, T, c, fs.v, a.type, { magical: true }); if (fs.tag) say(g, `${c.name} fails the aura save (${r.total} vs DC ${a.dc}).${fs.tag}`); }
       c = C(g, uid);
       if (c.kind === 'pc') { const c0 = ch(g, c); const hero = effects(g, c).find(x => x.id === 'heroism'); if (hero && up(g, c)) g.set(['chars', c.cid, 'hp', 'temp'], Math.max(c0.hp.temp, hero.temp)); }
       if (c.kind === 'pc' && hpOf(g, c) === 0) deathSave(g, c);

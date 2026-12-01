@@ -10,6 +10,10 @@ export const mod = s => Math.floor((s - 10) / 2);
 // replay is untouched: before this night an off-slot weapon behaves exactly as it always did.
 export const TWO_WEAPON_NIGHT = 60;
 export const twoWeaponOn = g => ((g?.state?.meta?.night) || 0) >= TWO_WEAPON_NIGHT;
+// Margin-of-success damage (Wes, Dec 1 2026): from Night 67 on, how far an attack beat the AC (or how badly a save failed) nudges the
+// damage by -2 / 0 / +2. Gated on the night so Nights 1-66 replay untouched.
+export const MARGIN_DAMAGE_NIGHT = 67;
+export const marginDamageOn = g => ((g?.state?.meta?.night) || 0) >= MARGIN_DAMAGE_NIGHT;
 export const SLOTS = ['armor', 'off', 'main', 'ranged', 'head', 'cloak', 'neck', 'hands', 'ring1', 'ring2', 'belt', 'feet'];
 let uidN = 0; export const newUid = (p = 'i') => `${p}${(++uidN).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 

@@ -23,6 +23,10 @@ export const MAIN_QUEST = {
 // plays round 1, and a new night follows each round until it ends. Foes are SRD templates with name overlays, sized for the
 // 4-hero level-3 party (about 2 to 3 rounds). A win pays the foes' XP (+50% guild battle bonus from Night 55 on, see
 // engine BATTLE_XP_BOOST), the foes' purses, a guild bounty, and two rolls on the engine's BOARD_TABLE (low-level enchanted gear).
+// Enemy AC from Night 67 on (engine ENEMY_AC_V3, by hit rate for a +5 party attacker): side-board 'Easy' foes 70% = AC 12, main-quest foes 65% = AC 13,
+// bosses 60% = AC 14, and acAdj (-1/0/+1) varies it by enemy type. The three unplayed board jobs below are tagged Easy: Foreman Garrow AC 12, the
+// Lookout and Crew Hands AC 11 (melt_day); Clerk-Armor and Letter-Opener AC 12, Pen-Wiper AC 11 (day_book); Cellar Spider AC 12, Cellar Rats AC 11 (cellar_rats).
+// Fights already played (Nights 1-66) keep their stored AC.
 export const BATTLE_JOB_BOARD_ROLLS = 2;
 export const BATTLE_JOB_ROUNDS = 6; // continuation scenes available per fight (the GM opens the next one each night)
 const bounty = cp => ({ coin: cp, who: 'party', why: 'guild bounty' });
@@ -41,10 +45,10 @@ export const BATTLE_JOBS = {
     fight: { name: 'The Melt Day', place: 'Teslandia \u00b7 the guild assay annex', bg: 'city', time: 'Dawn',
       map: { w: 12, h: 9, terrain: { '5,2': 'difficult', '5,6': 'difficult' } },
       foes: [
-        { monster: 'tough', name: 'Foreman Garrow', pos: [7, 4], uid: 'garrow', defeatText: 'Foreman Garrow sits down hard on a crate of condemned spoons and puts his hands up.' },
-        { monster: 'scout', name: 'Furnace-Yard Lookout', pos: [8, 2], uid: 'lookout', defeatText: 'The lookout comes down off the gantry a good deal faster than she went up.' },
-        { monster: 'bandit', name: 'Crew Hand', pos: [6, 3], uid: 'hand1', defeatText: 'The crew hand drops his sack of spoons and runs out of ideas.' },
-        { monster: 'bandit', name: 'Crew Hand', pos: [6, 5], uid: 'hand2', defeatText: 'The second crew hand sits on his sack and lets the guild have the rest.' } ],
+        { monster: 'tough', name: 'Foreman Garrow', pos: [7, 4], uid: 'garrow', tier: 'Easy', acAdj: 0, defeatText: 'Foreman Garrow sits down hard on a crate of condemned spoons and puts his hands up.' },
+        { monster: 'scout', name: 'Furnace-Yard Lookout', pos: [8, 2], uid: 'lookout', tier: 'Easy', acAdj: -1, defeatText: 'The lookout comes down off the gantry a good deal faster than she went up.' },
+        { monster: 'bandit', name: 'Crew Hand', pos: [6, 3], uid: 'hand1', tier: 'Easy', acAdj: -1, defeatText: 'The crew hand drops his sack of spoons and runs out of ideas.' },
+        { monster: 'bandit', name: 'Crew Hand', pos: [6, 5], uid: 'hand2', tier: 'Easy', acAdj: -1, defeatText: 'The second crew hand sits on his sack and lets the guild have the rest.' } ],
       opening: ['It is first light at the guild assay annex, and the crew came in through the furnace yard instead of the night door. Foreman Garrow is at the strongroom with his crew, and a lookout has taken the gantry over the stacks.',
         'It is a short, ugly fight in a room that smells of hot lead. Set where you move, what you do, and a standing order for when things go wrong.'],
       quote: { who: 'Foreman Garrow', text: '\u201cIt is going in the melt anyway. We are only moving the melt a little to the left.\u201d' },
@@ -95,9 +99,9 @@ export const BATTLE_JOBS = {
     fight: { name: 'The Walking Day-Book', place: 'Teslandia \u00b7 the guild annex back stacks', bg: 'city', time: 'Evening',
       map: { w: 12, h: 9, terrain: { '5,1': 'wall', '5,2': 'wall', '5,6': 'wall', '5,7': 'wall', '8,4': 'difficult' } },
       foes: [
-        { monster: 'animated_armor', name: 'The Clerk-Armor', pos: [8, 3], uid: 'clerkarmor', defeatText: 'The Clerk-Armor folds up with a long clerical sigh, and a day-book slides out from under its breastplate.' },
-        { monster: 'animated_flying_sword', name: 'Letter-Opener', pos: [7, 5], uid: 'opener', defeatText: 'The letter-opener clatters to the floor, unopened to the last.' },
-        { monster: 'homunculus', name: 'Pen-Wiper', pos: [9, 5], uid: 'penwiper', defeatText: 'The pen-wiper goes still, mid-flap, on top of the day-book.' } ],
+        { monster: 'animated_armor', name: 'The Clerk-Armor', pos: [8, 3], uid: 'clerkarmor', tier: 'Easy', acAdj: 0, defeatText: 'The Clerk-Armor folds up with a long clerical sigh, and a day-book slides out from under its breastplate.' },
+        { monster: 'animated_flying_sword', name: 'Letter-Opener', pos: [7, 5], uid: 'opener', tier: 'Easy', acAdj: 0, defeatText: 'The letter-opener clatters to the floor, unopened to the last.' },
+        { monster: 'homunculus', name: 'Pen-Wiper', pos: [9, 5], uid: 'penwiper', tier: 'Easy', acAdj: -1, defeatText: 'The pen-wiper goes still, mid-flap, on top of the day-book.' } ],
       opening: ['The back stacks of the guild annex come alive after the last bell. A suit of filing armor stands over a day-book that is plainly trying to leave, a letter-opener hovers with the air of a very small guard, and an ink-stained homunculus the clerks call the pen-wiper keeps flapping between them.',
         'It is a fight in the aisles, between shelves that do not want to be knocked over. Set where you move, what you do, and a standing order for when things go wrong.'],
       quote: { who: 'The Clerk-Armor', text: '\u201cNO ONE LEAVES WITH A DAY-BOOK THAT HAS NOT BEEN SIGNED OUT.\u201d' },
@@ -120,10 +124,10 @@ export const BATTLE_JOBS = {
     fight: { name: 'Something Under the Bazaar', place: 'Teslandia \u00b7 the Bazaar cellars', bg: 'underground', time: 'Night',
       map: { w: 12, h: 9, terrain: { '5,3': 'difficult', '5,5': 'difficult', '6,1': 'wall', '6,7': 'wall' } },
       foes: [
-        { monster: 'giant_spider', name: 'The Cellar Spider', pos: [8, 4], uid: 'spider', defeatText: 'The cellar spider curls up under a barrel with a last, offended click.' },
-        { monster: 'giant_rat', name: 'Cellar Rat', pos: [6, 3], uid: 'rat1', defeatText: 'The first cellar rat bolts for the wall and does not make it.' },
-        { monster: 'giant_rat', name: 'Cellar Rat', pos: [6, 5], uid: 'rat2', defeatText: 'The second cellar rat goes the way of the first.' },
-        { monster: 'giant_rat', name: 'Cellar Rat', pos: [7, 6], uid: 'rat3', defeatText: 'The last cellar rat gives up and looks very much like a rat that wanted to be somewhere else.' } ],
+        { monster: 'giant_spider', name: 'The Cellar Spider', pos: [8, 4], uid: 'spider', tier: 'Easy', acAdj: 0, defeatText: 'The cellar spider curls up under a barrel with a last, offended click.' },
+        { monster: 'giant_rat', name: 'Cellar Rat', pos: [6, 3], uid: 'rat1', tier: 'Easy', acAdj: -1, defeatText: 'The first cellar rat bolts for the wall and does not make it.' },
+        { monster: 'giant_rat', name: 'Cellar Rat', pos: [6, 5], uid: 'rat2', tier: 'Easy', acAdj: -1, defeatText: 'The second cellar rat goes the way of the first.' },
+        { monster: 'giant_rat', name: 'Cellar Rat', pos: [7, 6], uid: 'rat3', tier: 'Easy', acAdj: -1, defeatText: 'The last cellar rat gives up and looks very much like a rat that wanted to be somewhere else.' } ],
       opening: ['The Bazaar cellars are low and cold and full of stacked barrels. A big spider has webbed the far arch, and three rats the size of dogs are doing the thing rats do when something larger is in charge.',
         'It is a fight between barrels and webs, in the dark. Set where you move, what you do, and a standing order for when things go wrong.'],
       quote: { who: 'The Bazaar steward (from the top of the stair)', text: '\u201cKeep it down. The stalls are open above you.\u201d' },
@@ -280,11 +284,12 @@ export const BOARD_SCENES = allBoardScenes();
 export const GUILD_BOARD_DAY_SCENE = {
   id: 'a2_board_day', adventure: 'a1', title: 'The Guild Board', place: 'Teslandia \u00b7 the guild hall', bg: 'city', time: 'Morning', shop: 'capital',
   prose: [
-    'The party wakes at the Leaking Tankard II to a bright capital morning, rested and fed and (mostly) in one piece. The grain wagons got in yesterday with every sack accounted for, the wagon-master has his receipt book back and has stopped glaring at it, and the guild hall has the pleasantly busy sound of a place that has just been paid.',
-    'Tally Brisk is behind the Bazaar counter with ink on her fingers, restocking shelves, and the mission board on the wall beside her has been rearranged. The Grain Wagons notice is gone. Four battle jobs are left on it: **The Melt Day**, **False Hold-Marks**, **The Walking Day-Book**, and **Something Under the Bazaar**. There are a few short one-night notices pinned among them too.',
+    'Previously: False Hold-Marks is done. The Chalk Hand and his bought guards are in the yard cells, the carters have their wagons back, and the party was paid 10 gp and 103 XP each.',
+    'The party wakes at the Leaking Tankard II to a bright capital morning, rested and fed and (mostly) in one piece. The guild yard is quiet, the chalk has been scrubbed off every wagon, and the guild hall has the pleasantly busy sound of a place that has just caught a forger.',
+    'The mission board on the wall of the Bazaar has been rearranged. The False Hold-Marks notice is gone. Three battle jobs are left on it: **The Melt Day**, **The Walking Day-Book**, and **Something Under the Bazaar**. There are a few short one-night notices pinned among them too.',
     'Nothing is signed. Look the board over, spend some coin at the Bazaar if you like, and tell the table which job you want. Tap a job on the board in the Gear tab to put it in tonight\u2019s write-in box, or write your own. Whichever job the table picks is the next night.',
   ],
-  quote: { who: 'Tally Brisk, not looking up from her ledger', text: '\u201cTake your time, but not all of it. The notices that get read first get taken first, and the Melt Day does not wait for anyone.\u201d' },
+  quote: { who: 'The guild hall clerk, pinning up a notice', text: '\u201cTake your time, but not all of it. The notices that get read first get taken first, and the Melt Day does not wait for anyone.\u201d' },
   moves: [],
   freeDc: 14, absentText: 'Reads the board with the others and lets the table decide. No roll.',
   after: { effects: [] },
