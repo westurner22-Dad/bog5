@@ -1,6 +1,7 @@
 // BoG V · Current Missions, Teslandia guild-hall board stock, and write-in suggestions.
 // Derived from content + existing story flags / story.quests. No new save fields.
 import { questBoard } from './sidequests.js';
+import { GUILD_QUEST_XP, QUEST_XP_NIGHT } from '../../engine/src/character.js';
 
 export const SIDE_QUEST_CAP = 2;
 export const GUILD_SHOP_ID = 'capital'; // The Guildhall Bazaar, Teslandia · the capital
@@ -175,7 +176,7 @@ export const BOARD_QUESTS = [
     const gp = j.bountyCp / 100;
     return { id, title: t, nights: 3, span: 'about 3 nights (a prep night, then the fight)', battle: true, place: j.place, hook: j.hook, pitch: j.pitch,
       skill: j.prep.moves[0].skill, dc: 14, word: 'Medium', xp: j.xp, bountyCp: j.bountyCp,
-      reward: `a battle \u00b7 ${battleXpEach(j.xp)} XP each (incl. +50%) \u00b7 ${gp} gp each \u00b7 ${BATTLE_JOB_BOARD_ROLLS} rolls on the guild gear table`,
+      reward: `a battle \u00b7 ${battleXpEach(j.xp)} XP each (incl. +50%), plus ${GUILD_QUEST_XP} XP each for finishing it \u00b7 ${gp} gp each \u00b7 ${BATTLE_JOB_BOARD_ROLLS} rolls on the guild gear table`,
       writeIn: j.writeIn, needs: 'guild_hall', scenes: [`q_board_${id}`, ...Array.from({ length: BATTLE_JOB_ROUNDS }, (_, i) => `q_board_${id}_f${i + 1}`)] }; }),
   { id: 'late_hours', title: 'Office Hours', nights: 1, place: 'Teslandia \u00b7 a tavern near the guild hall',
     hook: 'A junior guild clerk will talk about the Bazaar if someone buys the next round.',
@@ -235,6 +236,7 @@ function battleScenes(q) {
   const j = BATTLE_JOBS[q.id]; const f = j.fight;
   const victory = { effects: [
     { quest: { id: q.id, status: 'done', title: q.title } },
+    { xp: GUILD_QUEST_XP, who: 'party', why: 'guild quest complete', fromNight: QUEST_XP_NIGHT }, // +100 XP each from Night 67 on
     bounty(j.bountyCp),
     { flag: q.id + '_done', flagText: f.victory },
   ] };

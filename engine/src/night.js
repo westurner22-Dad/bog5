@@ -191,7 +191,8 @@ function planOne(scene, a, p, stance) {
 export function victoryLoot(g) { const enc = g.state.encounter; const foes = Object.values(enc.combatants).filter(c => c.side === 'foe').map(c => ({ cr: c.cr ?? 0, type: c.type || '' }));
   const r = L.addLoot(g, { foes, ...(enc.loot || {}) }, { why: enc.name }); return { why: enc.name, ...r }; }
 // ---------- effects (data-driven outcomes; every change is an engine event)
-function applyEffect(g, cid, ef, out) {
+export function applyEffect(g, cid, ef, out) {
+  if (ef.fromNight && ((g.state.meta?.night) || 0) < ef.fromNight) return; // night-gated effects (quest-completion XP from Night 67) do nothing earlier
   const c = () => g.state.chars[cid]; const party = g.state.party.order;
   if (ef.xp) { A.awardXp(g, ef.xp, ef.who === 'self' ? [cid] : party, ef.why || 'milestone'); out.push({ cid: ef.who === 'self' ? cid : 'party', what: `+${ef.xp} XP${ef.who === 'self' ? '' : ' each'}` }); }
   if (ef.coin) { const who = ef.who === 'party' ? party : [cid]; for (const w of who) { const nv = Math.max(0, g.state.chars[w].coin + ef.coin); g.event('coin', { cid: w, delta: ef.coin, why: ef.why || '' }, () => g.set(['chars', w, 'coin'], nv)); }

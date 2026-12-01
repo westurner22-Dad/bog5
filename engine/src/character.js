@@ -14,6 +14,11 @@ export const twoWeaponOn = g => ((g?.state?.meta?.night) || 0) >= TWO_WEAPON_NIG
 // damage by -2 / 0 / +2. Gated on the night so Nights 1-66 replay untouched.
 export const MARGIN_DAMAGE_NIGHT = 67;
 export const marginDamageOn = g => ((g?.state?.meta?.night) || 0) >= MARGIN_DAMAGE_NIGHT;
+// Quest-completion XP (Wes, Dec 1 2026): from Night 67 on, finishing a guild-board battle job pays +100 XP to each hero on top of the monster XP, the
+// bounty and the board-table rolls. Content tags the effect with fromNight so Nights 1-66 (False Hold-Marks included) replay untouched.
+// Main quests and character quests will pay +250 to +400 XP each, set in their own adventure Pages.
+export const QUEST_XP_NIGHT = 67;
+export const GUILD_QUEST_XP = 100;
 export const SLOTS = ['armor', 'off', 'main', 'ranged', 'head', 'cloak', 'neck', 'hands', 'ring1', 'ring2', 'belt', 'feet'];
 let uidN = 0; export const newUid = (p = 'i') => `${p}${(++uidN).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
