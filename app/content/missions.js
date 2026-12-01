@@ -71,6 +71,7 @@ export const BATTLE_JOBS = {
         { monster: 'guard', name: 'Bought Guard', pos: [6, 3], uid: 'guard1', defeatText: 'The bought guard takes off his badge and hands it over like a man returning a coat.' },
         { monster: 'guard', name: 'Bought Guard', pos: [6, 5], uid: 'guard2', defeatText: 'The second bought guard decides this is not worth what he was paid.' },
         { monster: 'bandit', name: 'Yard Hand', pos: [7, 2], uid: 'yard1', defeatText: 'The yard hand leaves his chalk bucket where it fell.' } ],
+      previously: { 2: 'Previously: the forger and his crew met the party in the guild yard at dusk, one Bought Guard fell to Gorlock and Biggus, the other is hurt, Biggus holds the gap at E4, and Boobington has yet to take his turn.' },
       opening: ['Previously: Biggus sprinted the yard and mostly learned that paladins are noticed, but an invisible Boobington trailed the forger and a disguised Yäest found the two bought guards at the east gate, so the party knows whose hand it is and who looks away.',
         'Dusk settles on the guild yard, and the forger came in the way the yard guards were paid to let him. The Chalk Hand stands among the wagons with a ledger under one arm, two bought guards in front of him and a yard hand with a bucket behind.',
         'It is a fight between hay carts and chalk dust. Set where you move, what you do, and a standing order for when things go wrong.'],
@@ -250,7 +251,7 @@ function battleScenes(q) {
     const r = i + 1;
     return {
       id, quest: q.id, board: true, adventure: 'a1', battle: true, title: r === 1 ? f.name : `${f.name} (cont.)`, place: f.place, bg: f.bg, time: f.time,
-      prose: r === 1 ? [...f.opening] : [`The fight (${f.name}) goes on at ${f.place}. The table has stopped for new orders: set where you move, what you do, and a standing order for when things go wrong. The fight picks up where it stopped and plays to the end of that round, then the table stops again.`],
+      prose: r === 1 ? [...f.opening] : [...(f.previously?.[r] ? [f.previously[r]] : []), `The fight (${f.name}) goes on at ${f.place}. The table has stopped for new orders: set where you move, what you do, and a standing order for when things go wrong. The fight picks up where it stopped and plays to the end of that round, then the table stops again.`],
       ...(r === 1 ? { quote: f.quote } : {}),
       moves: [], freeDc: 14, absentText: 'Fights on their preset stance.',
       after: { victory },
