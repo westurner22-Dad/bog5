@@ -114,7 +114,8 @@ export const BATTLE_JOBS = {
     place: 'Teslandia \u00b7 the guild annex' },
   cellar_rats: {
     prep: { time: 'Afternoon', bg: 'underground',
-      prose: ['Three stall cellars under the Guildhall Bazaar have lost their stock in a week, and the stall-keepers say the cellars are full of scratching. The Bazaar steward would like it dealt with before the next market day, quietly, because customers dislike the word \u201cspider\u201d.',
+      prose: ['Previously: three of the four chose Something Under the Bazaar off the guild board, Boobington won the unidentified dust and potion, Yäest got a stall-keeper\u2019s guess about them, and Biggus stocked up on rations and bullets.',
+        'Three stall cellars under the Guildhall Bazaar have lost their stock in a week, and the stall-keepers say the cellars are full of scratching. The Bazaar steward would like it dealt with before the next market day, quietly, because customers dislike the word \u201cspider\u201d.',
         'Tonight is for working out what is actually down there, and how to get a party of four and a lot of barrels into the cellar without bringing the Bazaar down on everyone.'],
       quote: { who: 'The Bazaar steward', text: '\u201cThere is a small matter below the stalls. Small is the word I would like you to keep using.\u201d' },
       moves: [
