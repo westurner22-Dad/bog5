@@ -300,7 +300,20 @@ export const GUILD_BOARD_DAY_SCENE = {
   after: { effects: [] },
   next: 'Whichever job the table picks, its prep night is next.',
 };
-export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE];
+export const CELLAR_RETURN_SCENE = {
+  id: 'a2_cellar_return', adventure: 'a1', title: 'Up from the Cellars', place: 'Teslandia \u00b7 the Guildhall Bazaar', bg: 'city', time: 'Night',
+  prose: [
+    'Previously: the last two cellar rats went down, and then the Cellar Spider curled up under a barrel with a last, offended click. The guild paid 12 gp and 203 XP each, and two unidentified potions are waiting to be divided.',
+    'The party comes up the cellar stair into the Bazaar, which is closing for the night and smells of wet rope, lamp oil and a steward who would very much like the word spider not to have been used. He is already telling the stall-keepers it was a leaky pipe, and the barrels are going back upright, and nobody is looking too closely at anyone\u2019s boots.',
+    'Tonight is for catching your breath and dividing what turned up in the dark. Two unidentified potions are on the table; coin is already split. The mission board will still be there in the morning. This is not the night to start a new road.',
+  ],
+  quote: { who: 'The Bazaar steward, already halfway up the stair', text: '\u201cA leaky pipe. That is the phrase. You look like people who have never heard of a spider in your lives.\u201d' },
+  moves: [],
+  freeDc: 14, absentText: 'Comes up the stair with the others and is good company on the way to a late drink. No roll.',
+  after: { effects: [] },
+  next: 'The find is waiting to be divided. The board will still be there in the morning.',
+};
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE];
 
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },
