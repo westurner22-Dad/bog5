@@ -134,6 +134,7 @@ export const BATTLE_JOBS = {
         'The Bazaar cellars are low and cold and full of stacked barrels. A big spider has webbed the far arch, and three rats the size of dogs are doing the thing rats do when something larger is in charge.',
         'It is a fight between barrels and webs, in the dark. Set where you move, what you do, and a standing order for when things go wrong.'],
       quote: { who: 'The Bazaar steward (from the top of the stair)', text: '\u201cKeep it down. The stalls are open above you.\u201d' },
+      previously: { 2: 'Previously: Boobington\u2019s Fire Bolt dropped the first cellar rat, a second rat bit him down to 22, Biggus has Bless on Gorlock, Boobington and Yäest, and the spider and two rats are still closing in through the barrels.' },
       victory: 'The cellars are clear, the barrels are back upright, and the steward is already telling the stalls it was a leaky pipe.' },
     xp: 275, bountyCp: 1200,
     hook: 'Three Bazaar cellars have lost their stock, and the stall-keepers say the cellars are full of scratching.',
