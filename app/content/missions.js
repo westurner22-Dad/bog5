@@ -89,7 +89,8 @@ export const BATTLE_JOBS = {
     place: 'Teslandia \u00b7 the guild yard' },
   day_book: {
     prep: { time: 'Afternoon', bg: 'city',
-      prose: ['A clerk\u2019s day-book walked out of the guild annex last week and has been seen since, a long way from its shelf, apparently under its own power. The annex keeps a back stack of old filing armor and enchanted letter-openers from a clerk-mage\u2019s tidy-up spell, and every one of them has the same bad habit now: they guard whatever they are standing next to.',
+      prose: ['Previously: the temple of Waukeen identified the party\u2019s potions for 10 gp after Biggus haggled, Boobington learned his pouch of dust was Dust of Disappearance, and the table took the Walking Day-Book off the guild board, two votes to one, with the Melt Day left pinned.',
+        'A clerk\u2019s day-book walked out of the guild annex last week and has been seen since, a long way from its shelf, apparently under its own power. The annex keeps a back stack of old filing armor and enchanted letter-openers from a clerk-mage\u2019s tidy-up spell, and every one of them has the same bad habit now: they guard whatever they are standing next to.',
         'Tonight is for tracking the day-book to the annex\u2019s dusty back stacks and working out what the tidy-up spell actually did. The stacks come alive after the last bell tomorrow.'],
       quote: { who: 'A guild annex clerk', text: '\u201cThe tidy-up spell was only meant to put things back. Nobody told it where \u2018back\u2019 was.\u201d' },
       moves: [
