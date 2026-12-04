@@ -313,7 +313,20 @@ export const CELLAR_RETURN_SCENE = {
   after: { effects: [] },
   next: 'The find is waiting to be divided. The board will still be there in the morning.',
 };
-export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE];
+export const CELLAR_MORNING_SCENE = {
+  id: 'a2_cellar_morning', adventure: 'a1', title: 'A Morning in Teslandia', place: 'Teslandia \u00b7 the guild hall', bg: 'city', time: 'Morning', shop: 'capital',
+  prose: [
+    'Previously: the two unidentified potions from the cellars went to Gorlock and Boobington on Greed rolls (Boobington\u2019s a natural 20), Gorlock could not find a late spice stall in the closing Bazaar, the party slept at the Leaking Tankard II, and Y\u00e4est studied the unidentified potions in his own pack: a Potion of Climbing and a Potion of Healing.',
+    'They wake at the Tankard to a bright capital morning, rested and fed, with every skin filled at the pump. Boobington is himself again. The Guildhall Bazaar is open, and the store will sell to anyone who has coin and a list. The spice stalls are open too, if Gorlock wants another look in daylight.',
+    'The mission board on the wall has been rearranged. The Something Under the Bazaar notice is gone. Two battle jobs are left on it: **The Melt Day** and **The Walking Day-Book**. There are a few short one-night notices pinned among them too. Nothing is signed. Look the board over, spend some coin if you like, and tell the table what you want to do. The next long road is not this morning unless you choose it.',
+  ],
+  quote: { who: 'Mags, already halfway through the breakfast dishes', text: '\u201cYou look less like people who have been in a cellar. Try to keep it that way until lunch.\u201d' },
+  moves: [],
+  freeDc: 14, absentText: 'Breakfasts with the others, reads the board, and lets the table decide. No roll.',
+  after: { effects: [] },
+  next: 'The board and the Bazaar are open. Whatever the table picks, that is next. The next main road is not started unless you choose it.',
+};
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE];
 
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },
