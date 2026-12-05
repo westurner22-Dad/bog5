@@ -401,9 +401,9 @@ export function suggestedIdeas(story = {}, scene = {}) {
   const m = currentMissions(story, scene);
   const out = [];
   const moves = Array.isArray(scene?.moves) ? scene.moves : [];
-  if (m.main.status !== 'done' && moves.length) {
+  if (moves.length) {
     for (const mv of moves.slice(0, 3)) {
-      out.push({ id: 'move:' + mv.id, kind: 'idea', missionId: MAIN_QUEST_ID, mission: 'Main quest', label: mv.label, hint: mv.hint || m.main.pitch, text: mv.label });
+      out.push({ id: 'move:' + mv.id, kind: 'idea', missionId: MAIN_QUEST_ID, mission: 'Tonight', label: mv.label, hint: mv.hint || m.main.pitch, text: mv.label });
     }
   }
   if (!out.length && m.main.status !== 'done') {
