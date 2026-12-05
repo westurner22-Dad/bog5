@@ -18,6 +18,41 @@ export const MAIN_QUEST = {
   writeIn: "Scout the counting hall from the square and look for a way at Harold's urn in Gulpwell's office before it is melted down.",
 };
 
+// Main Quest 2 (Wes, Dec 5 2026: "When we get back to mags bar, I want to be able to accept main quest 2 if we want to ... Make the
+// option clear it would start the main quest, though, so we don't accidentally start it. If the group wants to keep doing side quests
+// then so be it."). Turned on Dec 5 2026 after Wes approved the MQ2 Travel and Dungeon Pages ("You can turn it on").
+// Nothing here writes to the save. The offer is a "Tonight" Idea that only fills the write-in box; MQ2 starts only when the GM resolves
+// a night in which the table chose it, by applying MQ2_START_EFFECTS (an existing quest effect on story.quests, like any board job).
+export const MQ2_OFFER_LIVE = true; // on after Wes approved the MQ2 Pages, Dec 5 2026
+export const MAIN_QUEST_2_ID = 'splurt_rescue';
+export const MAIN_QUEST_2 = {
+  id: MAIN_QUEST_2_ID,
+  kind: 'main',
+  title: "Where's Splurt?",
+  pitch: 'Find out where Splurt went, and bring him home to the Leaking Tankard II.',
+  place: 'The Leaking Tankard II \u00b7 the capital',
+  writeIn: 'We go after Splurt.',
+};
+export const MQ2_OFFER_LABEL = 'Ask Mags about Splurt \u2014 STARTS MAIN QUEST 2';
+export const MQ2_OFFER_TEXT = 'Ask Mags about Splurt. (This STARTS MAIN QUEST 2: we would leave the side jobs and go after him.)';
+export const MQ2_OFFER_HINT = 'Picking this starts Main Quest 2, the road to Splurt. Pick anything else, or write your own, to keep doing side jobs.';
+export const MQ2_START_EFFECTS = [{ quest: { id: MAIN_QUEST_2_ID, status: 'started', title: MAIN_QUEST_2.title } }];
+// Mags's bar is the Leaking Tankard II. A content-only scene.magsBar flag also counts. Nothing is written to the save.
+export function atMagsBar(scene = {}) {
+  if (scene && scene.magsBar === true) return true;
+  return /leaking tankard|mags\u2019?'?s (bar|tavern)/i.test(`${scene?.place || ''} ${scene?.title || ''}`);
+}
+export function mq2Status(story = {}) {
+  return story?.quests?.[MAIN_QUEST_2_ID]?.status || (story?.flags?.urn_recovered ? 'offered' : 'locked');
+}
+// The MQ2 offer appears on a non-battle night at Mags's bar, after Harold's urn is recovered and before MQ2 has started.
+export function mq2OfferIdea(story = {}, scene = {}, { live = MQ2_OFFER_LIVE } = {}) {
+  if (!live || !scene || scene.battle || !atMagsBar(scene)) return null;
+  if (mq2Status(story) !== 'offered') return null;
+  return { id: 'mq2:offer', kind: 'idea', missionId: MAIN_QUEST_2_ID, mission: 'Tonight', label: MQ2_OFFER_LABEL, hint: MQ2_OFFER_HINT, text: MQ2_OFFER_TEXT, startsMainQuest: true };
+}
+export function isMq2OfferText(text) { return String(text || '').trim() === MQ2_OFFER_TEXT; }
+
 // Guild battle jobs (Wes, Nov 28 2026): five board quests that each end in a fight under the Night 20 combat rules
 // (10-ft squares, enemy AC Easy 8 / Medium 10 / Hard 13, attack bonuses floor at +0, one round per lock).
 // Night 1 is a short prep scene (three skill moves, 25 XP on a success) whose resolve starts the fight; the next night
@@ -328,7 +363,25 @@ export const CELLAR_MORNING_SCENE = {
   after: { effects: [] },
   next: 'The board and the Bazaar are open. Whatever the table picks, that is next. The next main road is not started unless you choose it.',
 };
-export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE];
+// Back at Mags's bar after a guild job (prepared Dec 5 2026). Non-battle, no check on the moves: they are
+// side-job prompts that fill the write-in box. The Main Quest 2 offer is added by mq2OfferIdea only when it is live.
+export const TANKARD_EVENING_SCENE = {
+  id: 'a2_tankard_evening', adventure: 'a1', title: 'Back at the Tankard', place: 'The Leaking Tankard II \u00b7 the capital', bg: 'tavern', time: 'Evening', shop: 'tankard', magsBar: true,
+  prose: [
+    'The Leaking Tankard II is loud, warm, and leaking in exactly the usual places. Mags is behind the bar. Bucky is under table six with his crate of odd things. Knuckles is arm-wrestling somebody who is losing on purpose.',
+    'The mop is leaning against the end of the bar where Splurt usually is, and nobody has picked it up.',
+    'The guild board is a short walk away, and there is always somebody at the Tankard with a small, paid problem. Tell the table what you want to do tonight.',
+  ],
+  moves: [
+    { id: 'board', label: 'Take the next job off the guild board (side quest)', tags: ['work'], hint: 'The Melt Day is still pinned up, and the board changes.' },
+    { id: 'odd', label: 'Ask around the Tankard for short, paid work (side quest)', tags: ['talk'], hint: 'Somebody here always has a small problem and a few coins.' },
+    { id: 'rest', label: 'Rest up at the Tankard and see what Bucky has in his crate', tags: ['rest'], hint: 'A quiet night, a hot meal, and an odd thing or two for sale.' },
+  ],
+  freeDc: 14, absentText: 'Has a drink at the Tankard and lets the table decide. No roll.',
+  after: { effects: [] },
+  next: 'Whatever the table picks, that is next. Main Quest 2 starts only if the table chose it tonight.',
+};
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE];
 
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },
@@ -381,7 +434,8 @@ export function listedBoardQuests(story = {}, scene = {}) {
 }
 
 export function currentMissions(story = {}, scene = {}) {
-  const main = { ...MAIN_QUEST, status: mainQuestStatus(story) };
+  const q2 = story?.quests?.[MAIN_QUEST_2_ID]?.status;
+  const main = q2 ? { ...MAIN_QUEST_2, status: q2 } : { ...MAIN_QUEST, status: mainQuestStatus(story) };
   const longform = questBoard(story).filter(q => q.status === 'started').map(q => ({
     id: q.id, kind: 'side', title: q.title, pitch: q.pitch, reward: q.reward, status: q.status,
     writeIn: `We take the job: ${q.title}.`,
@@ -398,7 +452,7 @@ export function ideaById(id, story = {}, scene = {}) {
   return suggestedIdeas(story, scene).find(x => x.id === id) || listedBoardQuests(story, scene).find(x => x.id === id) || null;
 }
 
-export function suggestedIdeas(story = {}, scene = {}) {
+export function suggestedIdeas(story = {}, scene = {}, opts = {}) {
   const m = currentMissions(story, scene);
   const out = [];
   const moves = Array.isArray(scene?.moves) ? scene.moves : [];
@@ -415,7 +469,11 @@ export function suggestedIdeas(story = {}, scene = {}) {
     const text = q.writeIn || `We keep at the job: ${q.title}.`;
     out.push({ id: 'side:' + q.id, kind: 'idea', missionId: q.id, mission: q.title, label: text, hint: q.pitch, text });
   }
-  return out.slice(0, 3);
+  const ideas = out.slice(0, 3);
+  // Main Quest 2 offer at Mags's bar: added after the usual three, so the side-job options stay on the list.
+  const offer = mq2OfferIdea(story, scene, opts);
+  if (offer) ideas.push(offer);
+  return ideas;
 }
 
 export function pickWriteIn(id, story = {}, scene = {}) {
