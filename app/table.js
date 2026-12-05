@@ -183,7 +183,7 @@ function initStrip(view) {
 function legend(view) { const foes = view.combatants.filter(c => c.side !== 'pc' && c.kind !== 'pc');
   const lg = { floor: 'floor', difficult: 'tables (difficult)', wall: 'bar (wall)', ...(view.map?.legend || {}) };
   return `<div class="legend"><span style="--c:#8a6438">${esc(lg.floor)}</span><span style="--c:repeating-linear-gradient(45deg,#5b3d1f 0 3px,#3a2612 3px 6px)">${esc(lg.difficult)}</span><span style="--c:${view.map?.water ? '#2f6f9e' : '#2b1c12'}">${esc(lg.wall)}</span><span style="--c:#e35d4f">bloodied</span>${(T.game?.state?.encounter?.startedNight || 0) >= RULES_V2_NIGHT ? '<span class="sq">1 square = 10 ft</span>' : ''}</div>
-   <div class="meta" style="color:#b89b62;margin-top:6px">${foes.map(f => `<b style="color:#f0d58a">${esc(foeLabel(f))}</b> ${esc(f.name)} ${f.hp > 0 ? `(${f.hp <= f.max / 2 ? 'bloodied' : 'unhurt'})` : '(down)'}`).join(' \u00b7 ')}</div>`; }
+   <div class="meta" style="color:#b89b62;margin-top:6px">${foes.map(f => `<b style="color:#f0d58a">${esc(foeLabel(f))}</b> ${esc(f.name)} ${f.hp > 0 ? `(${f.hp}/${f.max} HP${f.hp <= f.max / 2 ? ', bloodied' : ''})` : '(down)'}`).join(' \u00b7 ')}</div>`; }
 const SPELL_OK = id => { const sp = SRD.spells[id]; return sp && /^action/i.test(sp.castingTime || ''); };
 // post-fight rules (Night 20+): 10-ft squares, casting times shown between rounds, 1-minute spells take 10 rounds
 const isV2 = () => ((T.game?.state?.encounter?.startedNight ?? T.n) || 0) >= RULES_V2_NIGHT;
