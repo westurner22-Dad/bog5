@@ -477,7 +477,16 @@ export function suggestedIdeas(story = {}, scene = {}, opts = {}) {
     const text = q.writeIn || `We keep at the job: ${q.title}.`;
     out.push({ id: 'side:' + q.id, kind: 'idea', missionId: q.id, mission: q.title, label: text, hint: q.pitch, text });
   }
-  const ideas = out.slice(0, 3);
+  // Board day (and any night at the guild shop with no authored moves): if the main quest is already done and
+  // nothing is started, the Ideas list used to go blank — the Night 74 gate only covered scenes that have moves.
+  // Available board jobs become tonight's Ideas so a future board night can't hide them the same way.
+  if (!out.length && m.showBoard) {
+    for (const q of m.available) {
+      const text = q.writeIn || `We take the job: ${q.title}.`;
+      out.push({ id: 'side:' + q.id, kind: 'idea', missionId: q.id, mission: 'Tonight', label: q.title, hint: q.hook || q.pitch, text });
+    }
+  }
+  const ideas = out[0]?.mission === 'Tonight' && out[0]?.id?.startsWith('side:') ? out : out.slice(0, 3);
   // Main Quest 2 offer at Mags's bar: added after the usual three, so the side-job options stay on the list.
   const offer = mq2OfferIdea(story, scene, opts);
   if (offer) ideas.push(offer);
