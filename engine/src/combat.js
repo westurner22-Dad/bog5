@@ -329,7 +329,14 @@ export function attack(g, T, a, t, atk, opt = {}) {
     if (atk.trueStrike) extra.push([atk.trueStrike, 'radiant', 'True Strike']);
     if (atk.spell && atk.agonizing) flat += P.mods.cha;
     if (P.gwf && !atk.spell && atk.melee && (atk.twoHanded || atk.properties.includes('versatile'))) opt.gwf = true;
-  } else if (atk.extra) extra.push([atk.extra.dice, atk.extra.type, 'rider']);
+  } else if (atk.extra) {
+    // Foe fix (Wes, Dec 6 2026 8:50 AM PT): the spy's 2d6 poison is Sneak Attack, once per turn, as in the 2024 statblock.
+    // Tracked on the in-memory turn object (T), not in the save. Battles started before Night 81 still apply it on every hit.
+    if (!(foeFixOn(g) && a.monster === 'spy' && T.spyPoison)) {
+      extra.push([atk.extra.dice, atk.extra.type, 'rider']);
+      if (foeFixOn(g) && a.monster === 'spy') T.spyPoison = true;
+    }
+  }
   let main;
   if (pc) {
     main = g.roll(dice, { crit, minFace: opt.gwf ? 3 : 0 }, `${atk.name} damage`);
