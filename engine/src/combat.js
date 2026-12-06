@@ -835,6 +835,10 @@ function doAction(g, T, c, act, target) {
         const rngT = parseInt(sp.range) || (/touch/i.test(sp.range) ? 5 : 60); const picked = [...new Set(act.targets.map(u => u === 'self' ? c.uid : u))].map(u => C(g, u)).filter(t => t && !isDead(g, t));
         const near = picked.filter(t => t.uid === c.uid || D(g, c, t) <= rngT); const far = picked.filter(t => !near.includes(t)); if (far.length) say(g, `${far.map(t => t.name).join(' and ')} ${far.length > 1 ? 'are' : 'is'} out of ${sp.name}'s range.`);
         if (near.length) { targets = near; if (!target || !near.some(t => t.uid === target.uid)) target = near[0]; } }
+      if (foeFixOn(g) && mdl.kind === 'attack' && mdl.rays && Array.isArray(act.targets) && act.targets.length) { // Scorching Ray (foe fix, Night 81 on): one pick per ray. 'nearest' and 'next' (nearest other than the first pick) resolve at cast time, after the move.
+        const rngT = parseInt(sp.range) || 120; let first = null; const foesUp = () => foesOf(g, c).filter(f => up(g, f));
+        const picked = act.targets.map(sel => { let t = null; if (sel === 'nearest') t = pickTarget(g, c, 'nearest', foesUp()); else if (sel === 'next') t = pickTarget(g, c, 'nearest', foesUp().filter(f => !first || f.uid !== first.uid)) || first; else { t = C(g, sel); if (t && (t.side === c.side || !up(g, t))) t = null; } if (t && !first) first = t; return t; }).filter(t => t && D(g, c, t) <= rngT);
+        if (picked.length) { targets = picked; target = picked[0]; } }
       if (mdl.kind === 'auto_hit' && Array.isArray(act.targets) && act.targets.length) { // Magic Missile dart allocation: keep repeats so two darts can share a target
         const rngT = parseInt(sp.range) || 120;
         const picked = act.targets.map(u => C(g, u)).filter(t => t && up(g, t) && D(g, c, t) <= rngT);
