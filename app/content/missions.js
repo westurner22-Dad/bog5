@@ -328,12 +328,12 @@ export const BOARD_SCENES = allBoardScenes();
 export const GUILD_BOARD_DAY_SCENE = {
   id: 'a2_board_day', adventure: 'a1', title: 'The Guild Board', place: 'Teslandia \u00b7 the guild hall', bg: 'city', time: 'Morning', shop: 'capital',
   prose: [
-    'Previously: False Hold-Marks is done. The Chalk Hand and his bought guards are in the yard cells, the carters have their wagons back, and the party was paid 10 gp and 103 XP each.',
-    'The party wakes at the Leaking Tankard II to a bright capital morning, rested and fed and (mostly) in one piece. The guild yard is quiet, the chalk has been scrubbed off every wagon, and the guild hall has the pleasantly busy sound of a place that has just caught a forger.',
-    'The mission board on the wall of the Bazaar has been rearranged. The False Hold-Marks notice is gone. Three battle jobs are left on it: **The Melt Day**, **The Walking Day-Book**, and **Something Under the Bazaar**. There are a few short one-night notices pinned among them too.',
-    'Nothing is signed. Look the board over, spend some coin at the Bazaar if you like, and tell the table which job you want. Tap a job on the board in the Gear tab to put it in tonight\u2019s write-in box, or write your own. Whichever job the table picks is the next night.',
+    'Previously: The Melt Day is done. The crew is bound with assay twine, the plate stays in the strongroom, and the party was paid the guild bounty and 193 XP each.',
+    'The party walks back from the assay annex to the guild hall in a bright capital morning, a little singed and mostly in one piece. The yard is busy, the clerks are arguing happily about the furnace, and the Guildhall Bazaar is open.',
+    'The mission board on the wall of the Bazaar has been picked clean. The big battle jobs are all gone, and only a few short one-night notices are still pinned up: **Office Hours**, **Short Weights**, **The Pump Dispute**, **A Lame Horse in the Yard** and **The Dusk Stamp**.',
+    'Nothing is signed. Look the board over, spend some coin at the Bazaar if you like, split the loot from the annex, and tell the table which job you want. Tap a job on the board in the Gear tab to put it in tonight\u2019s write-in box, or write your own. Whichever job the table picks is the next night.',
   ],
-  quote: { who: 'The guild hall clerk, pinning up a notice', text: '\u201cTake your time, but not all of it. The notices that get read first get taken first, and the Melt Day does not wait for anyone.\u201d' },
+  quote: { who: 'The guild hall clerk, pinning up a notice', text: '\u201cTake your time, but not all of it. The notices that get read first get taken first, and the big ones are gone.\u201d' },
   moves: [],
   freeDc: 14, absentText: 'Reads the board with the others and lets the table decide. No roll.',
   after: { effects: [] },
