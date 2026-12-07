@@ -365,29 +365,32 @@ export const CELLAR_MORNING_SCENE = {
   after: { effects: [] },
   next: 'The board and the Bazaar are open. Whatever the table picks, that is next. The next main road is not started unless you choose it.',
 };
-// Back at Mags's bar after a guild job (prepared Dec 5 2026). Non-battle, no check on the moves: they are
-// side-job prompts that fill the write-in box. The Main Quest 2 offer is added by mq2OfferIdea only when it is live.
+// Morning at Mags's bar after the Night 84/85 long rest (rewritten Dec 6 2026). Non-battle.
+// The moves are side-job prompts that fill the write-in box. The rest-up option was reworded
+// to Bucky's crate, because the party has already slept. The Main Quest 2 offer is added by
+// mq2OfferIdea only when it is live. Scene id is unchanged so the already-open Night 85 keeps it.
 export const TANKARD_EVENING_SCENE = {
-  id: 'a2_tankard_evening', adventure: 'a1', title: 'Back at the Tankard', place: 'The Leaking Tankard II \u00b7 the capital', bg: 'tavern', time: 'Evening', shop: 'tankard', magsBar: true,
+  id: 'a2_tankard_evening', adventure: 'a1', title: 'Morning at the Tankard', place: 'The Leaking Tankard II \u00b7 the capital', bg: 'tavern', time: 'Morning', shop: 'tankard', magsBar: true,
   prose: [
-    'The Leaking Tankard II is loud, warm, and leaking in exactly the usual places. Mags is behind the bar. Bucky is under table six with his crate of odd things. Knuckles is arm-wrestling somebody who is losing on purpose.',
-    'The mop is leaning against the end of the bar where Splurt usually is, and nobody has picked it up.',
-    'The guild board is a short walk away, and there is always somebody at the Tankard with a small, paid problem. Tell the table what you want to do tonight.',
+    'Previously: the party walked back from the guild hall after the Melt Day, divided a Shield scroll and a shield that still reads as magical, and slept a long rest at the Leaking Tankard II.',
+    'They wake at Mags\u2019s to a bright capital morning, rested and fed. Mags is already behind the bar. Bucky is under table six with his crate of odd things. Knuckles is making a noisy start on the day. The mop is still leaning where Splurt usually is, and nobody has picked it up.',
+    'The guild board is a short walk away, and there is always somebody at the Tankard with a small, paid problem. Look the board over, see what Bucky has, or tell the table what you want to do today. The next long road is not this morning unless you choose it.',
   ],
+  quote: { who: 'Mags, already halfway through the breakfast dishes', text: '\u201cYou look like you actually slept. Try to keep that look until lunch.\u201d' },
   moves: [
-    { id: 'board', label: 'Take the next job off the guild board (side quest)', tags: ['work'], check: { skill: 'investigation', dc: 14 }, hint: 'The Melt Day is still pinned up, and the board changes.',
-      success: { text: 'A quiet read of the board turns up the notice worth taking: a fair rate, a real hook, and no one else has noticed it yet. The party knows which job to go for in the morning.', effects: [{ xp: 25, who: 'self', why: 'read the guild board' }] },
-      failure: { text: 'The board is a thicket of stamps and pinned scraps, and nothing on it looks any better than the Melt Day. The party will be back at it tomorrow.', effects: [] } },
+    { id: 'board', label: 'Take the next job off the guild board (side quest)', tags: ['work'], check: { skill: 'investigation', dc: 14 }, hint: 'The Melt Day notice is down. The board has been rearranged.',
+      success: { text: 'A quiet read of the board turns up the notice worth taking: a fair rate, a real hook, and no one else has noticed it yet. The party knows which job to go for today.', effects: [{ xp: 25, who: 'self', why: 'read the guild board' }] },
+      failure: { text: 'The board is a thicket of stamps and pinned scraps, and nothing on it jumps out. The party will be back at it later.', effects: [] } },
     { id: 'odd', label: 'Ask around the Tankard for short, paid work (side quest)', tags: ['talk'], check: { skill: 'persuasion', dc: 14 }, hint: 'Somebody here always has a small problem and a few coins.',
       success: { text: 'A regular at the end of the bar has a small, paying problem and a good opinion of anyone who asks nicely. The coin is modest and the work will keep.', effects: [{ xp: 25, who: 'self', why: 'found short work at the Tankard' }] },
       failure: { text: 'Everyone at the Tankard has a problem, and none of them has coin for it. A round of sympathy is all it costs.', effects: [] } },
-    { id: 'rest', label: 'Rest up at the Tankard and see what Bucky has in his crate', tags: ['rest'], check: { skill: 'perception', dc: 9 }, hint: 'A quiet night, a hot meal, and an odd thing or two for sale.',
-      success: { text: 'A hot meal, a quiet corner, and a good look into Bucky\u2019s crate turns up one honest bargain and one thing nobody should buy. The evening is the kind that does a party good.', effects: [] },
-      failure: { text: 'Bucky\u2019s crate stays shut, the stew is hot, and the evening is quiet. Nothing is lost.', effects: [] } },
+    { id: 'rest', label: 'Look through Bucky\u2019s crate this morning', tags: [], check: { skill: 'perception', dc: 9 }, hint: 'A look into Bucky\u2019s crate: one honest bargain and one thing nobody should buy.',
+      success: { text: 'A good look into Bucky\u2019s crate turns up one honest bargain and one thing nobody should buy. He is in no hurry, and neither is the crate.', effects: [] },
+      failure: { text: 'Bucky\u2019s crate stays shut this morning. Nothing is lost.', effects: [] } },
   ],
-  freeDc: 14, absentText: 'Has a drink at the Tankard and lets the table decide. No roll.',
+  freeDc: 14, absentText: 'Breakfasts at the Tankard and lets the table decide. No roll.',
   after: { effects: [] },
-  next: 'Whatever the table picks, that is next. Main Quest 2 starts only if the table chose it tonight.',
+  next: 'Whatever the table picks, that is next. Main Quest 2 starts only if the table chose it today.',
 };
 export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE];
 
