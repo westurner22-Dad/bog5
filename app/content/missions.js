@@ -372,9 +372,9 @@ export const CELLAR_MORNING_SCENE = {
 export const TANKARD_EVENING_SCENE = {
   id: 'a2_tankard_evening', adventure: 'a1', title: 'Morning at the Tankard', place: 'The Leaking Tankard II \u00b7 the capital', bg: 'tavern', time: 'Morning', shop: 'tankard', magsBar: true,
   prose: [
-    'Previously: the party walked back from the guild hall after the Melt Day, divided a Shield scroll and a shield that still reads as magical, and slept a long rest at the Leaking Tankard II.',
-    'They wake at Mags\u2019s to a bright capital morning, rested and fed. Mags is already behind the bar. Bucky is under table six with his crate of odd things. Knuckles is making a noisy start on the day. The mop is still leaning where Splurt usually is, and nobody has picked it up.',
-    'The guild board is a short walk away, and there is always somebody at the Tankard with a small, paid problem. Look the board over, see what Bucky has, or tell the table what you want to do today. The next long road is not this morning unless you choose it.',
+    'Previously: the morning at Mags\u2019s went by without a job taken. Biggus handed his Shield scroll to Y\u00e4est, Gorlock found a small paying lead at the end of the bar, Boobington\u2019s Detect Magic showed Gorlock\u2019s shield is magical but not what it does, and Bucky\u2019s crate stayed shut.',
+    'It is still a bright capital morning at Mags\u2019s, and the party is rested and fed. Mags is behind the bar. Bucky is under table six with his crate of odd things. Knuckles is making a noisy start on the day. The mop is still leaning where Splurt usually is, and nobody has picked it up.',
+    'The guild board is a short walk away, and there is always somebody at the Tankard with a small, paid problem. Follow Gorlock\u2019s lead, look the board over, see what Bucky has, or tell the table what you want to do today. The next long road is not this morning unless you choose it.',
   ],
   quote: { who: 'Mags, already halfway through the breakfast dishes', text: '\u201cYou look like you actually slept. Try to keep that look until lunch.\u201d' },
   moves: [
