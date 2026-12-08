@@ -392,7 +392,35 @@ export const TANKARD_EVENING_SCENE = {
   after: { effects: [] },
   next: 'Whatever the table picks, that is next. Main Quest 2 starts only if the table chose it today.',
 };
-export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE];
+// Main Quest 2, Travel night 1 ("The Empty Wagon"), built from the Travel Page Wes approved on Dec 5 2026.
+// Opened only after the table chose the MQ2 offer and Wes approved the start (Dec 7 2026). Non-battle. Its three moves
+// are the Page's clue-gathering beats: read the stamped paper, look over the wagon, ask the regulars. Each success only
+// sets a story flag that makes the checkpoint on the Ale Road easier. Names and twists stay hidden, as on the Page.
+export const MQ2_EMPTY_WAGON_SCENE = {
+  id: 'mq2_empty_wagon', adventure: 'a1', quest: MAIN_QUEST_2_ID, title: 'The Empty Wagon', place: 'The Leaking Tankard II \u00b7 the capital', bg: 'tavern', time: 'Late Morning', shop: 'tankard', magsBar: true,
+  prose: [
+    'Previously: the temple of Waukeen named Gorlock\u2019s shield, and Boobington asked Mags about Splurt, which starts Main Quest 2: Where\u2019s Splurt?',
+    'Mags\u2019s ale wagon stands in the yard behind the Tankard where it came back without its driver\u2019s goblin. The kegs are gone. A stamped paper is still nailed to the tailboard, and Splurt\u2019s mop is still leaning at the end of the bar where nobody has touched it.',
+    'This is the day to find out where he went. Read the paper, look the wagon over, and ask the regulars what they saw. Stock up at Bucky\u2019s crate if you like. Good reads now will make the road easier. The party sets out on the Ale Road when the table is ready.',
+  ],
+  quote: { who: 'Mags, not looking at the mop', text: '\u201cMy floors are sticky and nobody else knows where the good bucket is. That\u2019s all this is.\u201d' },
+  moves: [
+    { id: 'paper', label: 'Read the stamped paper on the tailboard', tags: ['clue'], check: { skill: 'investigation', dc: 14 }, hint: 'It is written in the grey lands\u2019 favorite language: forms.',
+      success: { text: 'Under the stamps and the counter-stamps, the paper is a seizure notice. It names a place the seized goods are taken, and the road the wagon was stopped on. The party knows where to start.', effects: [{ cid: 'story', flag: 'mq2_paper_read', flagText: 'the party read the seizure notice and knows where seized goods are taken' }] },
+      failure: { text: 'The paper is three pages of stamps pretending to be one. It says the kegs were taken lawfully, and very little else that anyone can follow.', effects: [] } },
+    { id: 'wagon', label: 'Look the wagon over for tracks and tags', tags: ['clue'], check: { skill: 'perception', dc: 14 }, hint: 'The wagon came back by itself. Something on it remembers where it went.',
+      success: { text: 'Grey road dust in the wheel rims, a torn customs tag under the bench, and small boot prints in the bed where somebody stood his ground. The wagon went down the old ale road to a checkpoint, and Splurt was in it when it got there.', effects: [{ cid: 'story', flag: 'mq2_wagon_read', flagText: 'the party found the customs tag and knows the wagon went down the ale road to the checkpoint' }] },
+      failure: { text: 'It is a wagon. It has wheels, a bench and a smell of spilled ale, and none of them is talking.', effects: [] } },
+    { id: 'regulars', label: 'Ask the regulars what they saw on the last ale run', tags: ['talk'], check: { skill: 'persuasion', dc: 14 }, hint: 'Somebody at the bar always noticed something, and wants a drink for it.',
+      success: { text: 'The driver of the last run is at the end of the bar, and two drinks in he remembers the checkpoint, the hour it changes guards, and a clerk who wanted Splurt\u2019s name for a form. The party knows when to try the checkpoint.', effects: [{ cid: 'story', flag: 'mq2_regulars_heard', flagText: 'the party knows when the ale-road checkpoint changes guards' }] },
+      failure: { text: 'The regulars have opinions about the grey lands, the price of ale and goblins in general. None of it is about where Splurt went.', effects: [] } },
+  ],
+  freeDc: 14, absentText: 'Helps load the wagon and lets the table decide. No roll.',
+  after: { effects: [] },
+  next: 'The Ale Road is next: the smuggling route and a grey-lands checkpoint that takes paperwork very seriously.',
+};
+export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE];
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE];
 
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },
