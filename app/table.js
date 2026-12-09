@@ -17,7 +17,7 @@ import { RULES_V2_NIGHT, castRounds, castTimeLabel } from '../engine/src/combat.
 import { actionSpells, bonusSpells, smiteSpells, bonusFeatures, actionFeatures, canSacredWeapon, twoWeaponStatus } from '../engine/src/orders.js';
 import { TWO_WEAPON_NIGHT } from '../engine/src/character.js';
 import { reelFor, reelHtml } from './content/battle-reels.js';
-import { currentMissions, suggestedIdeas, pickWriteIn, ruledCheckLine, MAIN_QUEST } from './content/missions.js';
+import { currentMissions, suggestedIdeas, pickWriteIn, heroOnlyIdea, ruledCheckLine, MAIN_QUEST } from './content/missions.js';
 import { mapHtml as spriteMap, initStripHtml, foeLabel, installMapFit, toggleMapZoom } from './content/battle-sprites.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -124,17 +124,26 @@ function movesCard(sc, st) {
   const me = T.me; if (!me) return '<div class="card"><div class="note">You are watching. Add <b>?player=p1</b> (etc.) to play.</div></div>';
   const d = T.draft; const locked = T.mine?.locked; const canEdit = st.open;
   const story = T.game?.state?.story || {};
-  const ideas = suggestedIdeas(story, sc);
+  const only = heroOnlyIdea(sc, me.pid);
+  const ideas = suggestedIdeas(story, sc, { pid: me.pid });
   if (locked && !T.editing) {
     const what = moveLabelOf(T.mine, sc);
     return `<div class="card" id="moves"><h2>Your move, ${esc(first(me.name))}</h2><div class="move sel" style="cursor:default"><div class="ic">${svgI('risky')}</div><div style="flex:1"><div class="t">${esc(what)}</div>${T.mine.say ? `<div class="meta" style="margin-top:4px"><b style="color:var(--wine)">${T.mine.sayMode === 'whisper' ? 'Whisper' : 'I say'}:</b> \u201c${esc(T.mine.say)}\u201d</div>` : ''}</div><div class="check"></div></div>
      <div class="note">\u2713 Locked at ${timeLA(T.mine.at)}. ${canEdit ? 'You can change it until the table locks.' : 'The table has locked.'}</div>${canEdit ? '<div class="row" style="margin-top:9px"><button class="btn ghost" data-t="unlock" style="flex:1;color:var(--wine);border-color:var(--wine)">Change my move</button></div>' : ''}</div>`; }
-  const ok = d.kind === 'move' ? !!d.moveId : d.kind === 'free' ? (d.text || '').trim().length >= 3 : false;
+  const ok = only ? d.kind === 'free' && (d.text || '').trim() === only.text : d.kind === 'move' ? !!d.moveId : d.kind === 'free' ? (d.text || '').trim().length >= 3 : false;
   const legacy = d.kind === 'move' && d.moveId ? `<div class="note">A saved suggested move is still on your sheet: <b>${esc(moveLabelOf(d, sc))}</b>. It will lock and resolve as before. Typing in the box, or tapping an idea, replaces it.</div>` : '';
   const ideaBtns = ideas.map(m => {
     const selected = d.kind === 'free' && (d.text || '').trim() === String(m.text || '').trim();
     return `<button class="move ${selected ? 'sel' : ''}" data-t="suggest" data-v="${esc(m.id)}" ${canEdit ? '' : 'disabled'}><div class="ic">${svgI('talk')}</div><div style="flex:1"><div class="t">${esc(m.label)}${m.hint ? `<small>${esc(m.hint)}</small>` : ''}</div><div class="d"><span class="tag">${esc(m.mission)}</span></div></div><div class="check"></div></button>`;
   }).join('');
+  if (only) { // a hero-only scene idea: one option, shown as prose with a single button (no free-text box); the say line and lock stay as they are
+    return `<div class="card" id="moves"><h2>What do you do tonight, ${esc(first(me.name))}?</h2>
+   ${only.prose.map(t => `<p class="prose" style="margin-top:8px">${esc(t)}</p>`).join('')}
+   <div style="margin-top:12px">${ideaBtns}</div>
+   <div class="row" style="margin-top:9px"><div class="seg" style="flex:1"><span class="${d.sayMode !== 'whisper' ? 'on' : ''}" data-t="saymode" data-v="say">I say\u2026</span><span class="${d.sayMode === 'whisper' ? 'on' : ''}" data-t="saymode" data-v="whisper">Whisper to party</span></div></div>
+   <textarea rows="2" style="margin-top:7px" data-f="say" placeholder="Optional in-character line" ${canEdit ? '' : 'disabled'}>${esc(d.say)}</textarea><div class="note">Optional. The GM may award Heroic Inspiration for a great one.</div>
+   <div class="row" style="margin-top:11px"><button class="btn" data-t="lock" style="flex:1" ${ok && canEdit ? '' : 'disabled'}>Lock my move</button></div></div>`;
+  }
   return `<div class="card" id="moves"><h2>What do you do tonight, ${esc(first(me.name))}?</h2>
    <div class="meta" style="margin-top:6px">Write what you try. Tap an idea to fill the box, then lock it or edit it. The GM calls the skill and the DC (Easy 6, Medium 11, or Hard 16) at resolve.</div>
    ${legacy}
@@ -461,7 +470,7 @@ async function onClick(e) {
       case 'recap': T.view = 'recap'; T.k = +v; await resultOf(T.k); if (T.k + 1 <= T.n) T.scenes[T.k + 1] = T.scenes[T.k + 1] || await store.scene(T.k + 1); T._top = true; break;
       case 'sheet': T.view = 'sheet'; T.k = v; T._top = true; break;
       case 'move': T.draft = normalizeDraft({ ...T.draft, kind: 'move', moveId: v }); await saveDraft(false); break;
-      case 'suggest': { const text = pickWriteIn(v, T.game?.state?.story || {}, T.scene || {}); if (!text) break;
+      case 'suggest': { const text = pickWriteIn(v, T.game?.state?.story || {}, T.scene || {}, { pid: T.me?.pid }); if (!text) break;
         T.draft = normalizeDraft({ ...T.draft, kind: 'free', moveId: null, text }); await saveDraft(false); if (T.view === 'gear') T.view = 'table'; break; }
       case 'saymode': T.draft = normalizeDraft({ ...T.draft, sayMode: v }); break;
       case 'lock': await saveDraft(true); T.editing = false; break;

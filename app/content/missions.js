@@ -472,6 +472,21 @@ export const MQ2_GREY_VILLAGE_SCENE = {
   after: { effects: [] },
   next: 'The way into the Confiscation Works is next. How the party gets in depends on what it did here and on the checkpoint.',
 };
+// Per-hero override for an open scene (Night 89): the hero's ONLY idea is this one. It lives in content, keyed by scene id and
+// player id, so the published scene, its seed and its move DCs are untouched. The idea is a no-roll write-in the GM rules at resolve.
+export const HERO_ONLY_IDEAS = {
+  mq2_grey_village: {
+    p3: {
+      id: 'hero:portal', label: 'Step through the strange portal', hint: 'It hums, and it hums only for you.', text: 'I step through the strange portal.',
+      prose: [
+        'Behind the well, where the street runs out against a wall of grey stone, the air has a seam in it. It hangs a hand above the ground, as tall as a door and as thin as a held breath, and its edges are the color of a candle seen through a wet window. Something on the far side is moving, slow and warm, like lamplight in a room where someone is awake.',
+        'It hums. It is one low, patient note, and nobody else in the village turns a head toward it. Boobington hears it as clearly as a name being called. The woman by the well keeps her eyes on her bucket, the carters keep their eyes on the road, and the seam waits, and it does not look like it will wait for long.',
+      ],
+    },
+  },
+};
+export function heroOnlyIdea(scene = {}, pid = null) { return (pid && HERO_ONLY_IDEAS[scene?.id]?.[pid]) || null; }
+
 export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE];
 export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE];
 
@@ -540,11 +555,14 @@ export function currentMissions(story = {}, scene = {}) {
   return { main, active: started, available: atGuildShop(scene) ? available : [], cap, atCap: started.length >= cap, startedCount: started.length, showBoard: atGuildShop(scene) };
 }
 
-export function ideaById(id, story = {}, scene = {}) {
+export function ideaById(id, story = {}, scene = {}, opts = {}) {
+  if (heroOnlyIdea(scene, opts.pid)) return suggestedIdeas(story, scene, opts).find(x => x.id === id) || null;
   return suggestedIdeas(story, scene).find(x => x.id === id) || listedBoardQuests(story, scene).find(x => x.id === id) || null;
 }
 
 export function suggestedIdeas(story = {}, scene = {}, opts = {}) {
+  const only = heroOnlyIdea(scene, opts.pid);
+  if (only) return [{ id: only.id, kind: 'idea', missionId: MAIN_QUEST_2_ID, mission: 'Tonight', label: only.label, hint: only.hint, text: only.text, heroOnly: true }];
   const m = currentMissions(story, scene);
   const out = [];
   const moves = Array.isArray(scene?.moves) ? scene.moves : [];
@@ -577,8 +595,8 @@ export function suggestedIdeas(story = {}, scene = {}, opts = {}) {
   return ideas;
 }
 
-export function pickWriteIn(id, story = {}, scene = {}) {
-  const idea = ideaById(id, story, scene);
+export function pickWriteIn(id, story = {}, scene = {}, opts = {}) {
+  const idea = ideaById(id, story, scene, opts);
   if (idea?.text) return idea.text;
   if (idea?.writeIn) return idea.writeIn;
   return '';
