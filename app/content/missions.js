@@ -419,8 +419,35 @@ export const MQ2_EMPTY_WAGON_SCENE = {
   after: { effects: [] },
   next: 'The Ale Road is next: the smuggling route and a grey-lands checkpoint that takes paperwork very seriously.',
 };
-export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE];
-export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE];
+// Main Quest 2, Travel night 2 ("The Ale Road"), built from the approved Travel Page: the smuggling route and a grey-lands
+// checkpoint that takes paperwork very seriously. Non-battle: the party reaches the checkpoint and chooses how to get past
+// (bluff, smuggle, or scout first). A fight at the checkpoint is a write-in the GM would stage as its own battle night.
+// The clues from the Empty Wagon (mq2_paper_read, mq2_regulars_heard) are story flags; the GM rules them as easier calls.
+export const MQ2_ALE_ROAD_SCENE = {
+  id: 'mq2_ale_road', adventure: 'a1', quest: MAIN_QUEST_2_ID, title: 'The Ale Road', place: 'The Ale Road \u00b7 the grey-lands checkpoint', bg: 'forest', time: 'Afternoon',
+  prose: [
+    'Previously: the party read what the wagon had to say, and the regulars of the Tankard told them when the checkpoint changes guards.',
+    'The Ale Road is the back road Mags\u2019s runs have always used, two ruts and a ditch between hedges that stop being green about a mile out. The grey lands begin where the colors do. Ahead, across the road, stands a striped barrier, a hut with a stove pipe, and a notice board so crowded with stamps that it has started to lean.',
+    'This is the checkpoint on the seizure notice. A clerk in a grey coat is writing something at a desk set up in the open air, and two guards stand by the barrier with the patient look of men who have never been surprised by paperwork. The party can bluff the clerk, slip past at the change of guard, or take a careful look from the hedge first. Say what you want to do.',
+  ],
+  quote: { who: 'The clerk at the barrier, without looking up', text: '\u201cState your business, your cargo, and your form number, in that order.\u201d' },
+  moves: [
+    { id: 'papers', label: 'Bluff the clerk with forged papers', tags: ['talk'], check: { skill: 'deception', dc: 14 }, hint: 'What the party learned at the wagon helps here: the notice and the guard change.',
+      success: { text: 'The forged papers carry the right stamps in the right order, and the clerk, who has been wanting somebody to be correct all day, waves the party through with a sigh of relief.', effects: [{ cid: 'story', flag: 'mq2_checkpoint_bluffed', flagText: 'the party bluffed through the grey-lands checkpoint with forged papers' }] },
+      failure: { text: 'The clerk holds the forms to the light, finds one stamp too many, and calls the guards over to look at it too.', effects: [] } },
+    { id: 'sneak', label: 'Slip past at the change of guard', tags: ['sneak'], check: { skill: 'stealth', dc: 14 }, hint: 'The regulars said when the guards change. That is the moment to go.',
+      success: { text: 'The guards are busy handing over a clipboard when the party goes by in the hedge shadow, one at a time, and nobody sees a thing.', effects: [{ cid: 'story', flag: 'mq2_checkpoint_sneaked', flagText: 'the party slipped past the grey-lands checkpoint at the change of guard' }] },
+      failure: { text: 'A dry twig and a dry cough give the party away, and the guards turn from the clipboard with their hands on their sticks.', effects: [] } },
+    { id: 'scout', label: 'Scout the checkpoint from the hedge first', tags: ['clue'], check: { skill: 'perception', dc: 14 }, hint: 'A careful look at the barrier, the hut and the patrol before anyone moves.',
+      success: { text: 'From the hedge the party counts two guards at the barrier, one more asleep in the hut, and a patrol that walks the ditch every quarter hour. The best time and the best gap are plain.', effects: [{ cid: 'story', flag: 'mq2_checkpoint_scouted', flagText: 'the party scouted the checkpoint and knows the patrol\u2019s rounds' }] },
+      failure: { text: 'The hedge is thick and the view is thin. The party sees a barrier, a hut and a great many stamps, and not much else.', effects: [] } },
+  ],
+  freeDc: 14, absentText: 'Walks the road with the others and lets the table decide. No roll.',
+  after: { effects: [] },
+  next: 'Past the checkpoint is the grey village, where seized things, and people, are taken. If the party fights at the barrier instead, the GM stages it as a battle.',
+};
+export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE];
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE];
 
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },
