@@ -446,8 +446,34 @@ export const MQ2_ALE_ROAD_SCENE = {
   after: { effects: [] },
   next: 'Past the checkpoint is the grey village, where seized things, and people, are taken. If the party fights at the barrier instead, the GM stages it as a battle.',
 };
-export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE];
-export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE];
+// Main Quest 2, Travel night 3 ("The Grey Village"), built from the approved Travel Page: a tired village under heavy quotas,
+// where locals who saw a small green "volunteer" can point the party to where confiscated goods are taken. Non-battle.
+// Moves set story flags only; helping or paying the locals is a write-in the GM can rule.
+export const MQ2_GREY_VILLAGE_SCENE = {
+  id: 'mq2_grey_village', adventure: 'a1', quest: MAIN_QUEST_2_ID, title: 'The Grey Village', place: 'The grey lands \u00b7 the village past the checkpoint', bg: 'forest', time: 'Late Afternoon',
+  prose: [
+    'Previously: the party slipped past the grey-lands checkpoint at the change of guard, and the clerk never looked up.',
+    'The village past the checkpoint has one street, one well, and a great many notices. They are pinned to the doors, nailed to the trees and stuck on the well rope. Every window is shuttered for the quota inspector, and the people who are out wear the careful look of folk who have been counted too often. Somebody has hung a laundry line of grey shirts between two posts. Nobody is singing.',
+    'This is the place the seizure notice named, and it is where the seized goods and the seized people are taken. A woman by the well keeps looking at the party and away again. Ask who saw a small green volunteer, lend a hand with the quota cart, read the notices, or tell the table what you want to do. The way in to the Works is somewhere in this village, and the villagers know it.',
+  ],
+  quote: { who: 'The woman at the well, very quietly', text: '\u201cSmall. Green. Sang the whole way up the street, and they took him anyway. We do not say it loud.\u201d' },
+  moves: [
+    { id: 'ask', label: 'Ask the villagers who saw a small green volunteer', tags: ['talk'], check: { skill: 'persuasion', dc: 14 }, hint: 'The locals saw him come through. They have to trust you first.',
+      success: { text: 'A baker, a carter and the woman at the well each add a piece: the green volunteer was marched up the street to the Works, singing, and the delivery door at the back is the one the quota carts use.', effects: [{ cid: 'story', flag: 'mq2_village_asked', flagText: 'the villagers told the party where the small green volunteer was taken and which door the carts use' }] },
+      failure: { text: 'The villagers hear a stranger asking about a prisoner, and the shutters close one by one.', effects: [] } },
+    { id: 'help', label: 'Lend a hand with the quota cart', tags: ['work'], check: { skill: 'athletics', dc: 14 }, hint: 'Helping with the quota buys more trust than any speech.',
+      success: { text: 'The cart is stuck to the axle in the ditch and the quota inspector is due at dusk. A shoulder to the wheel gets it out, and the village starts to look at the party differently.', effects: [{ cid: 'story', flag: 'mq2_village_helped', flagText: 'the party helped the village with its quota cart and earned its trust' }] },
+      failure: { text: 'The cart does not move, the party gets muddy, and the villagers are polite about it.', effects: [] } },
+    { id: 'notices', label: 'Read the notices on every tree', tags: ['clue'], check: { skill: 'investigation', dc: 14 }, hint: 'The notices say what the grey lands think of fun, and how they punish it.',
+      success: { text: 'The notices are a long list of banned things, and near the bottom, in small print, a standing order that every \u201cdecadent\u201d instrument must be handed in at the Works. The party knows what the Works does with them.', effects: [{ cid: 'story', flag: 'mq2_village_notices', flagText: 'the party read the notices and knows instruments are handed in at the Works' }] },
+      failure: { text: 'The notices are a thicket of numbers and clauses that all say no, and none of them says where.', effects: [] } },
+  ],
+  freeDc: 14, absentText: 'Walks the street with the others and lets the table decide. No roll.',
+  after: { effects: [] },
+  next: 'The way into the Confiscation Works is next. How the party gets in depends on what it did here and on the checkpoint.',
+};
+export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE];
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE];
 
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },
