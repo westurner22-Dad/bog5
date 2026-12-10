@@ -539,8 +539,34 @@ export const MQ2_SORTING_LINE_SCENE = {
   after: { effects: [] },
   next: 'The vault door, the side stair and the mop marks are the next steps. What the party does about them depends on tonight.',
 };
-export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE];
-export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE];
+// Main Quest 2, Dungeon night 3 ("The Instrument Vault"): Room 2 of the approved Dungeon Page, reached by the clerk's stamp (the route the
+// party took on Night 91): a sealed room of seized instruments with a hazard that hates music, where the lute is. Non-battle opener:
+// the party gets the door open and reads the room first. Moves set story flags only; the guardian, the lute and any fight are later nights.
+export const MQ2_INSTRUMENT_VAULT_SCENE = {
+  id: 'mq2_instrument_vault', adventure: 'a1', quest: MAIN_QUEST_2_ID, title: 'The Instrument Vault', place: 'The Confiscation Works \u00b7 the Instrument Vault', bg: 'underground', time: 'Night',
+  prose: [
+    'Previously: Yäest asked a clerk very politely, the clerk stamped the party\u2019s form, and the stamp carried the party down the Intake Hall to the vault door.',
+    'The vault door is wide and grey and as plain as a ledger, with a window at the height of a clerk\u2019s eyes and a slot for forms. The stamped form goes into the slot, and the door thinks about it, and swings open on a hush so complete that it feels like a hand over the ears. Inside, shelves of instruments run back into the dark: lutes, fiddles, horns, drums and harps in rows, every one of them wrapped in grey cloth and stamped shut. Nothing in here makes a sound, not a footstep and not a breath, and a bard in a room like that can feel it in his teeth.',
+    'Somewhere on these shelves is a lute that sounds far too good to have been made in the grey lands, and Yäest has been hearing it in his head since the village. The party can see the room and the rows. Present the form to whoever keeps the vault, study the hush that swallows every sound, search the shelves for the lute, or tell the table what you want to do.',
+  ],
+  quote: { who: 'A stamp on the vault door, in small grey letters', text: '\u201cSILENCE IS A KIND OF ORDER.\u201d' },
+  moves: [
+    { id: 'present', label: 'Present the stamped form to whoever keeps the vault', tags: ['talk'], check: { skill: 'persuasion', dc: 14 }, hint: 'A stamped form goes anywhere, as long as the person reading it agrees.',
+      success: { text: 'The form is read, turned over, and stamped a second time. Whoever keeps the vault decides the party belongs here, and the shelves open up.', effects: [{ cid: 'story', flag: 'mq2_vault_form', flagText: 'the party presented the stamped form and was let into the Instrument Vault' }] },
+      failure: { text: 'The form is read, turned over, and sent back for a second stamp that nobody here is allowed to give.', effects: [] } },
+    { id: 'hush', label: 'Study the hush that swallows every sound', tags: ['clue'], check: { skill: 'arcana', dc: 14 }, hint: 'The silence has edges, and somebody put them there.',
+      success: { text: 'The hush has edges, and they run along the floor in a line of grey chalk. Inside the line nothing sounds, and outside it everything does.', effects: [{ cid: 'story', flag: 'mq2_vault_hush', flagText: 'the party studied the hush in the Instrument Vault and found where its edges lie' }] },
+      failure: { text: 'The hush is a thick, dull weight, and nobody can tell where it starts or why.', effects: [] } },
+    { id: 'shelves', label: 'Search the shelves for a lute that sounds too good', tags: ['search'], check: { skill: 'perception', dc: 14 }, hint: 'Yäest can hear it in his head. The room does not make it easy.',
+      success: { text: 'Between a grey drum and a grey harp is a lute wrapped a little less tightly than the rest, and under the cloth it hums to itself like a kettle.', effects: [{ cid: 'story', flag: 'mq2_vault_lute', flagText: 'the party found where the good lute is shelved in the Instrument Vault' }] },
+      failure: { text: 'The shelves go on, and every cloth looks like every other cloth.', effects: [] } },
+  ],
+  freeDc: 14, absentText: 'Waits at the door with the others and lets the table decide. No roll.',
+  after: { effects: [] },
+  next: 'The lute, the guardian and the way to the scullery are the next steps. What the party does about them depends on tonight.',
+};
+export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE];
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE];
 
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },
