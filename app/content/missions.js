@@ -513,8 +513,34 @@ export const MQ2_DELIVERY_DOOR_SCENE = {
   after: { effects: [] },
   next: 'The sorting line is next. What the party does about it depends on tonight.',
 };
-export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE];
-export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE];
+// Main Quest 2, Dungeon night 2 ("The Sorting Line"): the rest of Room 1, the Intake Hall, from the approved Dungeon Page (sorting line,
+// clerks and guards, "the paperwork can fight back" kept light). Non-battle. Moves set story flags only; the vault, the side stair
+// and any fight are later nights.
+export const MQ2_SORTING_LINE_SCENE = {
+  id: 'mq2_sorting_line', adventure: 'a1', quest: MAIN_QUEST_2_ID, title: 'The Sorting Line', place: 'The Confiscation Works \u00b7 the Intake Hall', bg: 'underground', time: 'Evening',
+  prose: [
+    'Previously: the party got into the Intake Hall by four doors at once: Biggus with the delivery crew, Yäest unseen under Boobington\u2019s Invisibility, Gorlock along the back wall behind a crate, and Boobington reading the sorting tags from the doorway.',
+    'The Intake Hall is as long as a street and as loud as a market. A line of tables runs the length of it, and on the tables go the things the grey lands took: kegs and casks, hats and paintings, and a great many instruments in cases that have been stamped shut. Clerks stand at every table with a stamp in one hand and a tag in the other, and they do not stop. Forms rustle on the hooks along the walls as if they were listening. At the far end are two doors: a wide one for the instrument carts, with a stair beside it that goes down toward the smell of ale, and a narrow one with a mop leaning on the frame.',
+    'The tags have told the party where things go. The line is long, the guards are tired, and nobody has been looked at twice yet. Ride the instrument carts toward the vault door, ask a clerk to stamp the party through, take the side stair toward the ale, or tell the table what you want to do.',
+  ],
+  quote: { who: 'A clerk, stamping, to the clerk beside him', text: '\u201cThree more crates and then it is nine, and I have not had a thing to eat since the Tuesday quota.\u201d' },
+  moves: [
+    { id: 'carts', label: 'Ride the instrument carts toward the vault door', tags: ['sneak'], check: { skill: 'stealth', dc: 14 }, hint: 'The carts go where the instruments go, and nobody checks the carts.',
+      success: { text: 'The carts roll the length of the hall with a few extra shadows riding along, and the vault door is a stamp away.', effects: [{ cid: 'story', flag: 'mq2_works_carts', flagText: 'the party rode the instrument carts down the Intake Hall toward the vault door' }] },
+      failure: { text: 'A wheel squeals, a clerk looks up from his stamp, and the carts have to pretend very hard to be carts.', effects: [] } },
+    { id: 'stamp', label: 'Ask a clerk to stamp the party through', tags: ['talk'], check: { skill: 'persuasion', dc: 14 }, hint: 'Clerks love a clean form, and they hate a long line.',
+      success: { text: 'The clerk looks at the form, looks at the line behind it, and stamps. Forms stamped here go anywhere in the Works.', effects: [{ cid: 'story', flag: 'mq2_works_stamped', flagText: 'a clerk stamped the party through the Intake Hall' }] },
+      failure: { text: 'The clerk sends the party to another table, and the other table sends them back.', effects: [] } },
+    { id: 'stair', label: 'Take the side stair toward the smell of ale', tags: ['clue'], check: { skill: 'perception', dc: 14 }, hint: 'Somewhere down there are kegs, and the people who guard them.',
+      success: { text: 'The stair is narrow and wet, and the smell at the bottom is the smell of the Tankard. Whoever is down there is in no hurry to come up.', effects: [{ cid: 'story', flag: 'mq2_works_stair', flagText: 'the party found the side stair to the seized-ale cellar' }] },
+      failure: { text: 'The stair bends twice and the smell comes from everywhere, and the party comes back up where it started.', effects: [] } },
+  ],
+  freeDc: 14, absentText: 'Waits at the end of the line with the others and lets the table decide. No roll.',
+  after: { effects: [] },
+  next: 'The vault door, the side stair and the mop marks are the next steps. What the party does about them depends on tonight.',
+};
+export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE];
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE];
 
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },
