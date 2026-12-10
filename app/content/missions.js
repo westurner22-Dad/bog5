@@ -487,8 +487,34 @@ export const HERO_ONLY_IDEAS = {
 };
 export function heroOnlyIdea(scene = {}, pid = null) { return (pid && HERO_ONLY_IDEAS[scene?.id]?.[pid]) || null; }
 
-export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE];
-export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE];
+// Main Quest 2, Dungeon night 1 ("The Delivery Door"): the approach to Room 1, the Intake Hall of the Confiscation Works, from the
+// approved Dungeon Page (sorting line, clerks and guards). Non-battle: how the party gets through the sorting line is decided here.
+// Moves set story flags only; the fight, if there is one, is a later night.
+export const MQ2_DELIVERY_DOOR_SCENE = {
+  id: 'mq2_delivery_door', adventure: 'a1', quest: MAIN_QUEST_2_ID, title: 'The Delivery Door', place: 'The Confiscation Works \u00b7 the back of the Intake Hall', bg: 'underground', time: 'Dusk',
+  prose: [
+    'Previously: the party talked and fumbled its way through the grey village, and Biggus got the answer that mattered: the small green volunteer was marched up the street to the Works, and the carts all use the delivery door at the back.',
+    'The Confiscation Works is a long grey warehouse with no windows and a great many doors, every one of them numbered. The delivery door is at the end of an alley that smells of wet paper. It is propped open with a stack of ledgers, and through it comes the clatter of a sorting line: stamps coming down, tags going on, a chain of tables carrying ale, hats, paintings and instruments past a row of clerks who do not look up. Two guards lean on the wall inside, and they have the look of men who have been counting the same crate since noon.',
+    'The party can see the line from the alley, and the line can very nearly see the party. The way in is through the Intake Hall. Fall in with the delivery crew, slip along the back wall, read the tags to learn where things go, or tell the table what you want to do.',
+  ],
+  quote: { who: 'A clerk, to no one, without looking up', text: '\u201cItem. Item. Item. Missing a stamp. Item. Who sent this one without a stamp?\u201d' },
+  moves: [
+    { id: 'blend', label: 'Fall in with the delivery crew and walk in', tags: ['talk'], check: { skill: 'deception', dc: 14 }, hint: 'The line only looks at what it expects to see.',
+      success: { text: 'A quota tag, a cart and a tired face are everything the line needs. The clerks wave the party past without once looking up, and the guards count them as crates.', effects: [{ cid: 'story', flag: 'mq2_works_blended', flagText: 'the party walked into the Intake Hall with the delivery crew' }] },
+      failure: { text: 'A clerk looks up from the stamp for the first time in an hour, and does not look pleased about it.', effects: [] } },
+    { id: 'sneak', label: 'Slip along the back wall past the sorting line', tags: ['sneak'], check: { skill: 'stealth', dc: 14 }, hint: 'The guards are tired, and the tables make a lot of cover.',
+      success: { text: 'The back wall is all shadow and stacked crates. The party goes along it one at a time, between one stamp and the next, and comes out beside the inner door without a single raised head.', effects: [{ cid: 'story', flag: 'mq2_works_sneaked', flagText: 'the party slipped along the back wall of the Intake Hall unseen' }] },
+      failure: { text: 'A crate shifts, a guard turns, and a stamp comes down in the silence that follows.', effects: [] } },
+    { id: 'tags', label: 'Read the sorting tags to see where things go', tags: ['clue'], check: { skill: 'investigation', dc: 14 }, hint: 'Every item on the line is tagged for a room.',
+      success: { text: 'The tags are colored and numbered, and the colors are a map. Instruments go to the vault, drink goes down a side stair, and anything tagged with a person\u2019s name and a mop goes to the scullery.', effects: [{ cid: 'story', flag: 'mq2_works_tags', flagText: 'the party read the sorting tags and knows where the instruments, the drink and the people are sent' }] },
+      failure: { text: 'The tags are a mess of numbers and colors, and nobody is sure whether green means ale or goblin.', effects: [] } },
+  ],
+  freeDc: 14, absentText: 'Waits in the alley with the others and lets the table decide. No roll.',
+  after: { effects: [] },
+  next: 'The sorting line is next. What the party does about it depends on tonight.',
+};
+export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE];
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE];
 
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },
