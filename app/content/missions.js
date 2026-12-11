@@ -565,8 +565,34 @@ export const MQ2_INSTRUMENT_VAULT_SCENE = {
   after: { effects: [] },
   next: 'The lute, the guardian and the way to the scullery are the next steps. What the party does about them depends on tonight.',
 };
-export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE];
-export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE];
+// Main Quest 2, Dungeon night 4 ("The Good Lute"): the rest of Room 2 of the approved Dungeon Page, reached by presenting the stamped form to
+// the vault keeper (the route the party took on Night 92). The lute is here, the hazard hates music, and getting it out is a puzzle as much
+// as a fight. Non-battle: the party reads the hazard and decides how to lift the lute. Moves set story flags only; any fight is a later night.
+export const MQ2_GOOD_LUTE_SCENE = {
+  id: 'mq2_good_lute', adventure: 'a1', quest: MAIN_QUEST_2_ID, title: 'The Good Lute', place: 'The Confiscation Works \u00b7 the Instrument Vault', bg: 'underground', time: 'Night',
+  prose: [
+    'Previously: Gorlock slid the stamped form through the slot, Boobington leaned on the counter, and the keeper of the vault decided the form was in order and let the party in.',
+    'The first row of shelves is open, and the room is just as quiet from the inside as it looked from the door. The instruments lie in grey cloth like sleepers, and the only sign of anything alive is a hum at the back of the room that Yäest has been hearing since the village. It comes from a lute on a low shelf, wrapped a little less tightly than the rest, and it sounds like a kettle that is about to sing.',
+    'The hush does not like music. Anything played in the vault is swallowed, and from the way the cloths shiver along the nearest shelf, something in here is awake to every note that is not meant to be heard. The party is free to look around, to work out how the hush behaves, to ask the keeper, or to lift the lute and leave. Tell the table what you want to do.',
+  ],
+  quote: { who: 'The keeper of the vault, from the window', text: '\u201cStamped goods may be viewed. Stamped goods may not be played. The shelves can tell the difference.\u201d' },
+  moves: [
+    { id: 'lift', label: 'Lift the good lute off its shelf without a sound', tags: ['sneak'], check: { skill: 'sleight_of_hand', dc: 14 }, hint: 'A lute is easier to lift than to play, and the room cares about the difference.',
+      success: { text: 'The lute comes off the shelf the way a sleeping cat does, all at once and without a sound, and the cloths along the row do not stir.', effects: [{ cid: 'story', flag: 'mq2_vault_lifted', flagText: 'the party lifted the good lute from its shelf in the Instrument Vault' }] },
+      failure: { text: 'The cloth catches, the lute hums, and every cloth along the row turns toward the sound.', effects: [] } },
+    { id: 'hazard', label: 'Work out what wakes when a note is played', tags: ['clue'], check: { skill: 'investigation', dc: 14 }, hint: 'The shelves keep a record of what has been played and what happened next.',
+      success: { text: 'A ledger on the nearest shelf lists every note ever played in the vault, and what answered it. The note that does not wake anything is a very low one.', effects: [{ cid: 'story', flag: 'mq2_vault_hazard', flagText: 'the party worked out what wakes in the Instrument Vault when a note is played' }] },
+      failure: { text: 'The ledgers go back a long way and say the same thing a hundred times: do not play.', effects: [] } },
+    { id: 'keeper', label: 'Ask the keeper about the lute and what it is for', tags: ['talk'], check: { skill: 'insight', dc: 14 }, hint: 'A keeper that has kept a vault all night has a lot to say about what it is not allowed to say.',
+      success: { text: 'The keeper does not say anything it should not, but the way it does not say it tells the party more than most answers would.', effects: [{ cid: 'story', flag: 'mq2_vault_keeper', flagText: 'the party read the keeper of the Instrument Vault and learned something about the lute' }] },
+      failure: { text: 'The keeper is polite and complete and says nothing at all, in the tone of a clerk with a full desk.', effects: [] } },
+  ],
+  freeDc: 14, absentText: 'Stands among the shelves with the others and lets the table decide. No roll.',
+  after: { effects: [] },
+  next: 'What the party does about the lute, and about whatever the hush is guarding, is the next step. What happens next depends on tonight.',
+};
+export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE];
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE];
 
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },
