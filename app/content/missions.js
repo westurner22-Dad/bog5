@@ -591,8 +591,34 @@ export const MQ2_GOOD_LUTE_SCENE = {
   after: { effects: [] },
   next: 'What the party does about the lute, and about whatever the hush is guarding, is the next step. What happens next depends on tonight.',
 };
-export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE];
-export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE];
+// Main Quest 2, Dungeon night 5 ("The Mop Marks"): from Room 2 toward Room 3 of the approved Dungeon Page ("follow the mop marks"), after the
+// party lifted the good lute on Night 93. The scullery is steam, suds and endless floors, with overseers; Splurt is somewhere inside and the
+// situation there is held back. Non-battle: the party reaches the scullery door and reads it first. Moves set story flags only.
+export const MQ2_MOP_MARKS_SCENE = {
+  id: 'mq2_mop_marks', adventure: 'a1', quest: MAIN_QUEST_2_ID, title: 'The Mop Marks', place: 'The Confiscation Works \u00b7 the back passage to the scullery', bg: 'underground', time: 'Night',
+  prose: [
+    'Previously: Yäest lifted the good lute off its shelf without a sound, the party left the Instrument Vault with the keeper none the wiser, and Biggus made a joke about it.',
+    'Past the vault door the grey floor is damp, and across the damp floor runs a line of wet, round marks, as if somebody had been dragging a mop through the Works at a run. The marks bend left twice and then straight on, along a passage where the air gets warmer and the walls start to sweat. At the end is a pair of swinging doors with steam seeping through the crack, and from behind the doors comes a sloshing, a scraping and, very faintly and very off key, somebody humming.',
+    'This is the way to the scullery. The party can follow the marks to the doors, listen to what is on the other side, take a careful look through the steam, or tell the table what you want to do. Yäest has the lute wrapped in his arm, and it has stopped humming.',
+  ],
+  quote: { who: 'A voice behind the doors, in a bored monotone', text: '\u201cMop. Bucket. Floor. Mop. Bucket. Floor. And no, we are not on break.\u201d' },
+  moves: [
+    { id: 'follow', label: 'Follow the mop marks the rest of the way to the doors', tags: ['clue'], check: { skill: 'survival', dc: 14 }, hint: 'The marks are fresh, and a mop leaves more of a story than its owner meant to.',
+      success: { text: 'The marks are a small, quick mop with a bad habit of leaning left, and at the doors they run both in and out a great many times. Whoever it is has not stopped moving since the Works took him in.', effects: [{ cid: 'story', flag: 'mq2_mop_followed', flagText: 'the party followed the mop marks to the scullery doors and read them' }] },
+      failure: { text: 'The marks cross, double back and cross again, and the passage is full of other wet footprints besides.', effects: [] } },
+    { id: 'listen', label: 'Listen at the doors through the steam', tags: ['clue'], check: { skill: 'perception', dc: 14 }, hint: 'The steam hides a lot, but it carries sound.',
+      success: { text: 'Two bored voices, a long slosh and a thin little song with the words all wrong. The voices call the song \u201cunauthorized\u201d and the singer does not stop.', effects: [{ cid: 'story', flag: 'mq2_scullery_heard', flagText: 'the party listened at the scullery doors and heard overseers and a singer' }] },
+      failure: { text: 'The steam turns every sound into the same warm blur, and nothing can be made out of it.', effects: [] } },
+    { id: 'peek', label: 'Take a careful look through the steam', tags: ['sneak'], check: { skill: 'stealth', dc: 14 }, hint: 'The doors swing, and the steam is thick enough to hide a person behind it.',
+      success: { text: 'A crack at the hinge is wide enough for one eye. Beyond is a long floor of suds and steam, a row of grey-coated overseers with clipboards, and a lot of mops.', effects: [{ cid: 'story', flag: 'mq2_scullery_seen', flagText: 'the party peeked into the scullery and saw the overseers and the long floor' }] },
+      failure: { text: 'The door swings a hand\u2019s width farther than it should, and a clipboard turns toward the draft.', effects: [] } },
+  ],
+  freeDc: 14, absentText: 'Waits in the passage with the others and lets the table decide. No roll.',
+  after: { effects: [] },
+  next: 'The scullery doors are next, and what is behind them. What happens next depends on tonight.',
+};
+export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE];
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE];
 
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },
