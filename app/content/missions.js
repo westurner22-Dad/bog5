@@ -617,8 +617,35 @@ export const MQ2_MOP_MARKS_SCENE = {
   after: { effects: [] },
   next: 'The scullery doors are next, and what is behind them. What happens next depends on tonight.',
 };
-export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE];
-export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE];
+// Main Quest 2, Dungeon night 6 ("The Scullery Doors"): the start of Room 3 of the approved Dungeon Page, reached by listening at the doors
+// on Night 94 (the route the party took). The scullery is steam, suds and endless floors with overseers (AC 13), and Splurt is found here; the
+// situation inside is held back. Non-battle: the party decides how to go through the doors. Moves set story flags only. The third option
+// ("overseers") only records that the party means to take the overseers on; it does not open a battle, which is Wes's call.
+export const MQ2_SCULLERY_DOORS_SCENE = {
+  id: 'mq2_scullery_doors', adventure: 'a1', quest: MAIN_QUEST_2_ID, title: 'The Scullery Doors', place: 'The Confiscation Works \u00b7 the scullery doors', bg: 'underground', time: 'Night',
+  prose: [
+    'Previously: the party followed the mop marks to the scullery doors, and Gorlock listened at the crack and heard two bored voices, a long slosh and a thin little song that the voices called unauthorized.',
+    'The scullery doors are two grey leaves that swing both ways, with a brass kick plate worn thin by a great many mops. The steam seeping through the crack is warm and smells of soap and boiled paper. Behind the doors the floor is wet and endless, and on it are overseers in grey coats with clipboards, who count every mop stroke and stop for nothing. Somewhere in the middle of all that, small and quick and very much off key, somebody is singing, and the overseers are pretending not to hear.',
+    'The singer is the one the marks belong to, and the party has come a long way for him. The way in is through the doors. Walk in as an inspection team and ask for him, join his song so he knows the party is here, take the overseers on head-on, or tell the table what you want to do.',
+  ],
+  quote: { who: 'An overseer, to the other overseer, without lifting his clipboard', text: '\u201cUnauthorized. And tell him the third verse is also unauthorized.\u201d' },
+  moves: [
+    { id: 'inspect', label: 'Walk in as an inspection team and ask for the small green volunteer', tags: ['talk'], check: { skill: 'deception', dc: 14 }, hint: 'Overseers love an inspector, and nobody argues with a clipboard.',
+      success: { text: 'A clipboard and a stern face are all an inspection team needs. The overseers stand a little straighter and point out the quickest way to the far end of the floor, and nobody asks for papers.', effects: [{ cid: 'story', flag: 'mq2_scullery_inspection', flagText: 'the party walked into the scullery as an inspection team' }] },
+      failure: { text: 'The overseers look at the clipboard, at the mud on the boots, and at each other, and the nearest one finds a form he would like to see.', effects: [] } },
+    { id: 'sing', label: 'Join the singing so he knows the party is here', tags: ['talk'], check: { skill: 'performance', dc: 14 }, hint: 'The tune is bad, but the singer will know it anywhere.',
+      success: { text: 'The song comes back through the steam on the second verse, a little louder, and a small voice cracks on a high note with joy. The overseers cannot agree who is singing.', effects: [{ cid: 'story', flag: 'mq2_scullery_sang', flagText: 'the party joined the song and let the singer know it was here' }] },
+      failure: { text: 'The tune comes out a verse behind and a key too high, and the overseers turn their clipboards toward the sound.', effects: [] } },
+    { id: 'overseers', label: 'Burst in and take on the overseers head-on', tags: ['fight'], check: { skill: 'intimidation', dc: 14 }, hint: 'This is a fight with the overseers and not a tactic. The GM will check before it begins.',
+      success: { text: 'The doors bang open, and every overseer on the floor turns at once. Nobody is quite sure who throws the first mop.', effects: [{ cid: 'story', flag: 'mq2_scullery_fight', flagText: 'the party chose to take on the scullery overseers head-on' }] },
+      failure: { text: 'The doors bang open and a great many clipboards turn at once, and for a moment nobody moves.', effects: [] } },
+  ],
+  freeDc: 14, absentText: 'Waits at the doors with the others and lets the table decide. No roll.',
+  after: { effects: [] },
+  next: 'What is behind the doors, and what the party does about it, is the next step. What happens next depends on tonight.',
+};
+export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE];
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE];
 
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },
