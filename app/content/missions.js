@@ -644,8 +644,41 @@ export const MQ2_SCULLERY_DOORS_SCENE = {
   after: { effects: [] },
   next: 'What is behind the doors, and what the party does about it, is the next step. What happens next depends on tonight.',
 };
+// Main Quest 2, Dungeon night 7 on ("The Scullery Overseers"): the fight the party picked at the scullery doors on Night 95 (every hero chose to
+// burst in and take on the overseers head-on, and Wes approved the fight on Dec 13 2026). Room 3 of the approved Dungeon Page: steam, suds and endless
+// floors, overseers at AC 12 to 13. Four SRD templates with name overlays, main-quest tier (Medium AC 13, acAdj -1 on the three soft ones = AC 12), foe fix
+// on (SRD attack bonuses, real ranges, foes path and shoot). No new names, no twists. The encounter is started by a logged GM step after Night 95 resolves
+// (this scene only plays the rounds); a win pays the foes' XP with the battle bonus and their purses, and sets mq2_scullery_cleared.
+export const MQ2_SCULLERY_FIGHT = {
+  name: 'The Scullery Overseers', place: 'The Confiscation Works \u00b7 the scullery', bg: 'underground', time: 'Night',
+  map: { w: 12, h: 9, terrain: { '3,1': 'wall', '3,7': 'wall', '4,3': 'difficult', '4,4': 'difficult', '4,5': 'difficult', '8,1': 'wall', '8,7': 'wall' } },
+  partyPos: [[2, 3], [2, 4], [2, 5], [1, 4]],
+  loot: { coin: 0 },
+  foes: [
+    { monster: 'tough', name: 'Overseer', pos: [6, 3], uid: 'over1', tier: 'Medium', acAdj: -1, defeatText: 'The overseer sits down in the suds with his clipboard on his knees and stops counting.' },
+    { monster: 'tough', name: 'Overseer', pos: [6, 5], uid: 'over2', tier: 'Medium', acAdj: -1, defeatText: 'The second overseer lets go of his mace, and then of his clipboard.' },
+    { monster: 'guard', name: 'Overseer', pos: [7, 4], uid: 'over3', tier: 'Medium', acAdj: -1, defeatText: 'The third overseer drops his spear and writes something down, probably his resignation.' },
+    { monster: 'priest', name: 'Tallying Overseer', pos: [9, 3], uid: 'tally', tier: 'Medium', acAdj: 0, defeatText: 'The tallying overseer\u2019s count stops at a number nobody will ever learn.' } ],
+  opening: ['Previously: all four of you burst in on the scullery overseers head-on, and Biggus and Y\u00e4est threw their weight behind the doors so hard that the grey coats stopped counting, even though Gorlock\u2019s own shove came to almost nothing.',
+    'The scullery floor is wet to the far wall. Three overseers in grey coats stand on it with their clipboards: one at 6, 3, one at 6, 5, and one at 7, 4 behind them with a spear. Another, who keeps the tally, stands back at 9, 3 with a stick of chalk and a long pointer. A band of soap suds at 4, 3 to 4, 5 is rough going between the doors and the line, and the vats at 3, 1 and 3, 7 and the racks at 8, 1 and 8, 7 are in the way.',
+    'The party is through the doors: Biggus is at 2, 3, Gorlock at 2, 4, Boobington at 2, 5 and Y\u00e4est at 1, 4. It is a **main-quest fight**, one round tonight, then new orders. Set where you move, what you do, and a standing order for when things go wrong.'],
+  quote: { who: 'An overseer, without looking up', text: '\u201cNobody authorized a door that opens that fast. Count them, and then count them again.\u201d' },
+  victory: 'The scullery goes quiet except for the dripping, and the grey coats sit in the suds with their clipboards in their laps.',
+};
+export const MQ2_SCULLERY_FIGHT_ROUNDS = 6; // one scene per round, the GM opens the next each night
+export const MQ2_SCULLERY_FIGHT_SCENES = Array.from({ length: MQ2_SCULLERY_FIGHT_ROUNDS }, (_, i) => {
+  const r = i + 1, f = MQ2_SCULLERY_FIGHT;
+  return {
+    id: `mq2_scullery_battle_${r}`, adventure: 'a1', quest: MAIN_QUEST_2_ID, battle: true, title: r === 1 ? f.name : `${f.name} (cont.)`, place: f.place, bg: f.bg, time: f.time,
+    prose: r === 1 ? [...f.opening] : [`The fight (${f.name}) goes on in the scullery. The table has stopped for new orders: set where you move, what you do, and a standing order for when things go wrong. The fight picks up where it stopped and plays to the end of that round, then the table stops again.`],
+    ...(r === 1 ? { quote: f.quote } : {}),
+    moves: [], freeDc: 14, absentText: 'Fights on their preset stance.',
+    after: { victory: { effects: [{ flag: 'mq2_scullery_cleared', flagText: 'the scullery overseers are beaten and the floor is the party\u2019s' }] } },
+    next: 'The fight goes on. Orders for the next round are due after this one resolves.',
+  };
+});
 export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE];
-export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE];
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, ...MQ2_SCULLERY_FIGHT_SCENES];
 
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },
