@@ -664,7 +664,8 @@ export const MQ2_SCULLERY_FIGHT = {
     'The party is through the doors: Biggus is at 2, 3, Gorlock at 2, 4, Boobington at 2, 5 and Y\u00e4est at 1, 4. It is a **main-quest fight**, one round tonight, then new orders. Set where you move, what you do, and a standing order for when things go wrong.'],
   quote: { who: 'An overseer, without looking up', text: '\u201cNobody authorized a door that opens that fast. Count them, and then count them again.\u201d' },
   victory: 'The scullery goes quiet except for the dripping, and the grey coats sit in the suds with their clipboards in their laps.',
-  previously: { 2: 'Previously: Boobington\u2019s Scorching Ray and Y\u00e4est\u2019s True Strike left the first overseer at 4 of 32 next to Biggus, Gorlock went forward through two critical mace hits and is at 10 of 28 with two overseers on him, Biggus has Bless on Y\u00e4est, and the tallying overseer has not moved from the back of the room.' },
+  previously: { 2: 'Previously: Boobington\u2019s Scorching Ray and Y\u00e4est\u2019s True Strike left the first overseer at 4 of 32 next to Biggus, Gorlock went forward through two critical mace hits and is at 10 of 28 with two overseers on him, Biggus has Bless on Y\u00e4est, and the tallying overseer has not moved from the back of the room.',
+    3: 'Previously: nobody was hit on either side. Gorlock is at 21 of 28 after his Second Wind and has Shield of Faith and Dragon\u2019s Breath on him, Boobington has spent his last second-level slot, Biggus has traded Bless for Shield of Faith, and the overseers are where they were: 4 of 32 at 3, 3, 11 of 11 at 5, 5, 32 of 32 at 5, 6, and the tallying overseer 38 of 38 at the back.' },
 };
 export const MQ2_SCULLERY_FIGHT_ROUNDS = 6; // one scene per round, the GM opens the next each night
 export const MQ2_SCULLERY_FIGHT_SCENES = Array.from({ length: MQ2_SCULLERY_FIGHT_ROUNDS }, (_, i) => {
