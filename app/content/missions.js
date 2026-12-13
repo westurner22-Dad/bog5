@@ -664,13 +664,14 @@ export const MQ2_SCULLERY_FIGHT = {
     'The party is through the doors: Biggus is at 2, 3, Gorlock at 2, 4, Boobington at 2, 5 and Y\u00e4est at 1, 4. It is a **main-quest fight**, one round tonight, then new orders. Set where you move, what you do, and a standing order for when things go wrong.'],
   quote: { who: 'An overseer, without looking up', text: '\u201cNobody authorized a door that opens that fast. Count them, and then count them again.\u201d' },
   victory: 'The scullery goes quiet except for the dripping, and the grey coats sit in the suds with their clipboards in their laps.',
+  previously: { 2: 'Previously: Boobington\u2019s Scorching Ray and Y\u00e4est\u2019s True Strike left the first overseer at 4 of 32 next to Biggus, Gorlock went forward through two critical mace hits and is at 10 of 28 with two overseers on him, Biggus has Bless on Y\u00e4est, and the tallying overseer has not moved from the back of the room.' },
 };
 export const MQ2_SCULLERY_FIGHT_ROUNDS = 6; // one scene per round, the GM opens the next each night
 export const MQ2_SCULLERY_FIGHT_SCENES = Array.from({ length: MQ2_SCULLERY_FIGHT_ROUNDS }, (_, i) => {
   const r = i + 1, f = MQ2_SCULLERY_FIGHT;
   return {
     id: `mq2_scullery_battle_${r}`, adventure: 'a1', quest: MAIN_QUEST_2_ID, battle: true, title: r === 1 ? f.name : `${f.name} (cont.)`, place: f.place, bg: f.bg, time: f.time,
-    prose: r === 1 ? [...f.opening] : [`The fight (${f.name}) goes on in the scullery. The table has stopped for new orders: set where you move, what you do, and a standing order for when things go wrong. The fight picks up where it stopped and plays to the end of that round, then the table stops again.`],
+    prose: r === 1 ? [...f.opening] : [...(f.previously?.[r] ? [f.previously[r]] : []), `The fight (${f.name}) goes on in the scullery. The table has stopped for new orders: set where you move, what you do, and a standing order for when things go wrong. The fight picks up where it stopped and plays to the end of that round, then the table stops again.`],
     ...(r === 1 ? { quote: f.quote } : {}),
     moves: [], freeDc: 14, absentText: 'Fights on their preset stance.',
     after: { victory: { effects: [{ flag: 'mq2_scullery_cleared', flagText: 'the scullery overseers are beaten and the floor is the party\u2019s' }] } },
