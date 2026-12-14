@@ -73,6 +73,13 @@ export const foeFixOn = g => ((g?.state?.meta?.night) || 0) >= FOE_FIX_NIGHT;
 // Night 84+ (Wes, Dec 6 2026, "You can change V too"): a failed order (Thunderwave out of range, no slot, and the like) loses only that action; movement, a valid bonus, the rest of the turn and the rest of the round play on. A corrupt order still hard-stops. Earlier nights replay as played.
 export const ORDER_CONTINUE_NIGHT = 84;
 export const orderContinueOn = g => ((g?.state?.meta?.night) || 0) >= ORDER_CONTINUE_NIGHT;
+// Sorcerous Burst (Wes, Dec 14 2026 10:55 AM PT: "Fix the sorcerous burst now and re-run the turn"), from Night 100 on: 2024 cantrip,
+// 120 ft ranged spell attack, 1d8 (2d8 at 5th, 3d8 at 11th, 4d8 at 17th) of a chosen type (acid, cold, fire, lightning, poison, psychic,
+// thunder; the order's dtype, fire if none). Each 8 on a d8 adds another d8, up to the caster's spellcasting modifier in extra dice.
+// Earlier nights keep the GM-adjudicated no-effect cast (log replay is patch-based, so published nights are unchanged either way).
+export const SORCEROUS_BURST_NIGHT = 100;
+export const sorcerousBurstOn = g => ((g?.state?.meta?.night) || 0) >= SORCEROUS_BURST_NIGHT;
+export const SORCEROUS_BURST_TYPES = ['acid', 'cold', 'fire', 'lightning', 'poison', 'psychic', 'thunder'];
 const failOrder = (g, detail, { corrupt = false, line } = {}) => {
   if (line && orderContinueOn(g) && !corrupt) say(g, line);
   if (corrupt || !orderContinueOn(g)) trig(g, 'order_impossible', detail);
@@ -349,6 +356,11 @@ export function attack(g, T, a, t, atk, opt = {}) {
   if (pc) {
     main = g.roll(dice, { crit, minFace: opt.gwf ? 3 : 0 }, `${atk.name} damage`);
     if (P.savage && !T.savage && !atk.spell && atk.weapon !== 'unarmed') { const again = g.roll(dice, { crit, minFace: opt.gwf ? 3 : 0 }, 'Savage Attacker reroll'); T.savage = true; if (again.total > main.total) main = again; }
+    if (atk.explode && atk.explodeMax > 0) { // Sorcerous Burst: each 8 on a d8 adds another d8, up to explodeMax extra dice (an extra 8 keeps it going)
+      let pending = (main.faces || []).filter(f => f === atk.explode).length, left = atk.explodeMax, add = 0;
+      while (pending > 0 && left > 0) { const x = g.roll(`1d${atk.explode}`, {}, `${atk.name} extra d${atk.explode}`); add += x.total; pending--; left--; if (x.total === atk.explode) pending++; }
+      if (add) main = { ...main, total: main.total + add };
+    }
     main = { ...main, total: main.total + (flat || 0) };
   } else main = g.roll(dice, { crit }, `${atk.name} damage`);
   const byType = { [atk.type]: Math.max(0, main.total) };
@@ -467,6 +479,7 @@ function applyScriptedSaveBurst(g, T, sb) {
 
 export function spellModelForCast(g, id) {
   const m = spellModel(id);
+  if (id === 'sorcerous_burst' && sorcerousBurstOn(g)) return { id, kind: 'attack', dice: '1d8', type: 'fire', chooseType: SORCEROUS_BURST_TYPES, explode: 8, cantrip: true, level: 0, concentration: false, source: 'house_rule' };
   if (id === 'poison_spray' && (rulesV2(g) || inDirectorFight(g))) {
     return { id: 'poison_spray', kind: 'save', save: 'con', dice: '1d12', type: 'poison', half: false, cantrip: true, level: 0, concentration: false, source: rulesV2(g) ? 'house_rule' : 'dylan_fight_ruling' };
   }
@@ -514,8 +527,8 @@ export function castSpell(g, T, c, id, L, targets, opt = {}) {
   switch (m.kind) {
     case 'attack': {
       const n = (m.rays ? m.rays + (m.raysPerSlot || 0) * up_ : 0) || (m.beamsAt ? Object.entries(m.beamsAt).reduce((a, [l, k]) => (c0.level >= +l ? k : a), 1) : 1);
-      let focus = null;
-      for (let i = 0; i < n; i++) { const t = targets[i % targets.length]; if (!t || !up(g, C(g, t.uid))) continue; focus = t; attack(g, T, c, t, { name: sp.name, melee: /touch|5 feet/i.test(sp.range || '') , reach: 5, range: [999], toHit: satk, dice: dmgDice(m.dice, m.upcast), dmgBonus: affinity(g, c, opt.dtype || m.type, T), agonizing: id === 'eldritch_blast' && c0.choices.invocations?.includes('agonizing_blast'), type: opt.dtype || m.type, magical: true, ammo: null, properties: [], spell: true }, {}); if (m.rider === 'guiding_bolt_adv' && up(g, C(g, t.uid))) addEff(g, C(g, t.uid), { id: 'guiding_bolt_adv', src: c.uid, rounds: 1 }); }
+      let focus = null; const dtype = m.chooseType && m.explode ? (m.chooseType.includes(opt.dtype) ? opt.dtype : m.type) : (opt.dtype || m.type);
+      for (let i = 0; i < n; i++) { const t = targets[i % targets.length]; if (!t || !up(g, C(g, t.uid))) continue; focus = t; attack(g, T, c, t, { name: sp.name, melee: /touch|5 feet/i.test(sp.range || '') , reach: 5, range: [999], toHit: satk, dice: dmgDice(m.dice, m.upcast), dmgBonus: affinity(g, c, dtype, T), explode: m.explode || 0, explodeMax: m.explode ? Math.max(0, smod || 0) : 0, agonizing: id === 'eldritch_blast' && c0.choices.invocations?.includes('agonizing_blast'), type: dtype, magical: true, ammo: null, properties: [], spell: true }, {}); if (m.rider === 'guiding_bolt_adv' && up(g, C(g, t.uid))) addEff(g, C(g, t.uid), { id: 'guiding_bolt_adv', src: c.uid, rounds: 1 }); }
       if (spellThenOn(g) && m.then && focus) {
         const th = m.then;
         applySaveBurst(g, T, { center: focus, radius: th.radius ?? 5, save: th.save, dc, dice: dmgDice(th.dice, th.upcast), type: th.type, half: !!th.half, why: `${sp.name} burst`, evoker, cantrip: !!(m.cantrip || sp.level === 0) });
