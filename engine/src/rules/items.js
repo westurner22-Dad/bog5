@@ -122,6 +122,7 @@ export function sellValue(inst) {
 export const RESKINS = {
   longsword_of_massive_girth: { name: 'Longsword of Massive Girth', base: 'longsword', plus: 1, note: 'Reskinned +1 Longsword (SRD "Weapon, +1", Uncommon).' },
   coin_of_waukeen: { name: 'Coin-stamped Holy Symbol of Waukeen', base: 'holy_symbol', note: 'Flavor holy symbol; mechanically an SRD Holy Symbol.' },
+  lute_of_percussion: { name: 'Lute of Percussion', base: 'musical_instrument', note: 'Plain lute for now; mechanically an SRD Musical Instrument (lute). Any magic to be settled later.' },
 };
 
 export function itemDef(inst) {

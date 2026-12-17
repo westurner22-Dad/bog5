@@ -685,8 +685,35 @@ export const MQ2_SCULLERY_FIGHT_SCENES = Array.from({ length: MQ2_SCULLERY_FIGHT
     next: 'The fight goes on. Orders for the next round are due after this one resolves.',
   };
 });
-export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE];
-export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, ...MQ2_SCULLERY_FIGHT_SCENES];
+// Main Quest 2, Dungeon night 105 ("Employee of the Month"): post-fight scullery scene reached after the party cleared the Scullery Overseers
+// on Night 104 (mq2_scullery_cleared). Splurt appears in a Works smock with his Employee of the Month lanyard and refuses to leave without a
+// stamped Form 9-C release from the Head Official upstairs; the stolen lute leaps into Yaest's off-hand (Magical Lute of Percussion). Non-battle:
+// moves set story flags only and lead to the crossroads between the seized-ale cellar and the Head Office upstairs.
+export const MQ2_SCULLERY_RESCUE_SCENE = {
+  id: 'mq2_scullery_rescue', adventure: 'a1', quest: MAIN_QUEST_2_ID, title: 'Employee of the Month', place: 'The Confiscation Works \u00b7 the scullery', bg: 'underground', time: 'Night',
+  prose: [
+    'Previously: Boobington\u2019s Fire Bolt finished the Tallying Overseer and ended the fight in the scullery. Y\u00e4est healed himself with Healing Word and took a parting mace blow, leaving him at 8 of 27 hit points, while Biggus, Gorlock and Boobington are at full strength.',
+    'As the steam clears, Splurt steps out from behind the vats in an oversized grey Works smock, wearing a laminated \u201cFloor Sanitation Specialist (Probationary)\u201d lanyard across his chest. He blinks at the puddle of overseers, frets over the boot scuffs on his freshly waxed corner, and pats his double-wringer mop bucket with enormous pride. He is dim, earnest, and utterly thrilled to be \u201cEmployee of the Month,\u201d and though he misses Mags terribly, he refuses to walk out without a Form 9-C release stamped by the Head Official upstairs\u2014a smug little clerk he describes as wearing tiny spectacles and terrible facial hair. On the way, he casually mentions that the guards have been sampling Mags\u2019s seized kegs down a side stair. Before anyone can answer, the humming stolen lute jumps straight into Y\u00e4est\u2019s off-hand, knocking aside his spare dagger and settling in like it belongs there (the \u201cMagical Lute of Percussion\u201d).',
+    'The scullery is quiet, and the overseers\u2019 wet ledger lies open beside the suds. You can talk Splurt out of the lanyard to get what he knows about the Head Official and the cellar, audit the wet ledger for a filing loophole to void his transfer, use your Works credentials to officially requisition him for his pass-key, or write your own move.',
+  ],
+  quote: { who: 'Splurt, beaming and adjusting his lanyard', text: '\u201cEmployee of the Month, two weeks running. Nobody touches the double-wringer. I miss Mags, sure, but I can\u2019t leave till Form 9-C is stamped.\u201d' },
+  moves: [
+    { id: 'convince', label: 'Talk Splurt out of the lanyard and ask about the Head Official and the cellar', tags: ['talk'], check: { skill: 'persuasion', dc: 14 }, hint: 'He loves being praised, and he misses Mags more than he lets on.',
+      success: { text: 'Splurt sighs, unclips the laminated lanyard with both hands, and whispers everything he knows about the Head Official\u2019s habits upstairs and the side stair where the guards tap Mags\u2019s kegs.', effects: [{ cid: 'story', flag: 'mq2_splurt_convinced', flagText: 'the party talked Splurt out of his lanyard and learned about the Head Official and the cellar' }] },
+      failure: { text: 'Splurt puffs out his chest and polishes the lanyard on his sleeve, repeating that rules are rules.', effects: [] } },
+    { id: 'loophole', label: 'Audit the overseer\u2019s wet ledger for a filing loophole', tags: ['clue'], check: { skill: 'investigation', dc: 14 }, hint: 'Bad paperwork is the one thing the Works truly fears.',
+      success: { text: 'Half-smeared ink reveals a missing countersignature on Splurt\u2019s transfer sheet. That voids his assignment on paper and gives the party real leverage to carry up to the Head Office.', effects: [{ cid: 'story', flag: 'mq2_office_leverage', flagText: 'the party found a filing loophole in the wet ledger to void Splurt\u2019s transfer and gain leverage for Room 4' }] },
+      failure: { text: 'The suds have turned half the columns into grey soup, and the rest only repeat the same dull tally.', effects: [] } },
+    { id: 'requisition', label: 'Use your Works credentials to officially requisition Splurt', tags: ['talk'], check: { skill: 'deception', dc: 14 }, hint: 'Nobody in the Works argues with a proper reassignment order.',
+      success: { text: 'Splurt snaps to attention, salutes with his mop handle, and hands over his pass-key to both the seized-ale cellar and the Head Office upstairs.', effects: [{ cid: 'story', flag: 'mq2_splurt_requisitioned', flagText: 'the party requisitioned Splurt with Works credentials and got his pass-key to the cellar and Head Office' }] },
+      failure: { text: 'Splurt squints very hard at the credentials, upside down, and decides he had better check with upstairs first.', effects: [] } },
+  ],
+  freeDc: 14, absentText: 'Stands clear of the wet floor with the others and lets the table decide. No roll.',
+  after: { effects: [{ cid: 'hero-p4', item: { reskin: 'lute_of_percussion' }, why: 'the stolen lute leapt into Y\u00e4est\u2019s off-hand' }] },
+  next: 'Next is a crossroads between the seized-ale cellar and the Head Office upstairs.',
+};
+export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE];
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, ...MQ2_SCULLERY_FIGHT_SCENES];
 
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },

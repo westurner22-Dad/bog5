@@ -251,7 +251,7 @@ export function resolveNight(g, scene, plan, { seed, now = Date.now(), early = f
     }
   }
   // 3. scripted aftermath (start a battle, award milestone XP)
-  const afterFx = []; for (const ef of scene.after?.effects || []) for (const cid of [g.state.party.order[0]]) applyEffect(g, cid, ef, afterFx);
+  const afterFx = []; for (const ef of scene.after?.effects || []) for (const cid of [ef.cid && g.state.chars[ef.cid] ? ef.cid : g.state.party.order[0]]) applyEffect(g, cid, ef, afterFx); // an after-effect may name its hero (cid); otherwise it goes to the first in party order
   if (scene.after?.startBattle && !g.state.encounter) { const b = scene.after.startBattle; const party = g.state.party.order.map((cid, i) => ({ cid, pos: b.partyPos[i % b.partyPos.length] }));
     startEncounter(g, { name: b.name, map: b.map, party, foes: b.foes, script: b.script || [], location: scene.place }); if (b.loot) g.event('battle_loot_spec', {}, () => g.set(['encounter', 'loot'], b.loot)); if (b.kind) g.event('battle_kind', {}, () => g.set(['encounter', 'kind'], b.kind)); battle = { started: true, name: b.name, lines: g.log.at(-1).notes || [], status: 'active', round: 1, ...mapView(g) }; }
   const loot = [];
