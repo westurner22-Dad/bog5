@@ -712,8 +712,35 @@ export const MQ2_SCULLERY_RESCUE_SCENE = {
   after: { effects: [{ cid: 'hero-p4', item: { reskin: 'lute_of_percussion' }, why: 'the stolen lute leapt into Y\u00e4est\u2019s off-hand' }] },
   next: 'Next is a crossroads between the seized-ale cellar and the Head Office upstairs.',
 };
-export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE];
-export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, ...MQ2_SCULLERY_FIGHT_SCENES];
+// Main Quest 2, after Night 105 ("Employee of the Month"): the crossroads the rescue scene's `next` names, between the seized-ale cellar
+// and the Head Office upstairs. The requisition path won on Night 105 (mq2_splurt_requisitioned): Splurt handed over his pass-key to both.
+// DRAFT scene built only from details already in the approved Night 105 scene (the side stair where the guards tap Mags's seized kegs, the
+// Head Official upstairs, Form 9-C, the pass-key). New details are changeable; nothing is opened until Wes says so. Non-battle, flag-only moves.
+export const MQ2_WORKS_CROSSROADS_SCENE = {
+  id: 'mq2_works_crossroads', adventure: 'a1', quest: MAIN_QUEST_2_ID, title: 'The Pass-Key Crossroads', place: 'The Confiscation Works \u00b7 between the scullery and the stairs', bg: 'underground', time: 'Night',
+  prose: [
+    'Previously: Y\u00e4est requisitioned Splurt with Works credentials, and Splurt saluted with his mop handle and handed over his pass-key to the seized-ale cellar and the Head Office upstairs.',
+    'The scullery is quiet behind you, and the passage ahead splits in two. A narrow side stair goes down toward the seized-ale cellar, where, Splurt mentioned, the guards have been sampling Mags\u2019s kegs. Another stair climbs toward the Head Office upstairs, where the Head Official sits with his tiny spectacles, his terrible facial hair and the stamp for Form 9-C. Splurt\u2019s pass-key fits both doors.',
+    'Splurt stays close to his double-wringer and waits to see which way the party goes. You can take the side stair down to the seized-ale cellar, climb to the Head Office, try the pass-key and see which locks it knows, ask Splurt what waits on each stair, or write your own move.',
+  ],
+  quote: { who: 'Splurt, holding his mop like a spear and looking hopeful', text: '\u201cThat key opens the cellar and the office. I\u2019m not allowed to say which one has the good biscuits.\u201d' },
+  moves: [
+    { id: 'cellar', label: 'Take the side stair down to the seized-ale cellar', tags: ['sneak'], check: { skill: 'stealth', dc: 14 }, hint: 'Guards who have been sampling kegs may not be watching the stair, but they are still guards.',
+      success: { text: 'The side stair is narrow and smells of spilled ale. Below, the seized kegs stand in rows, and the guards\u2019 voices are loud enough to cover a careful step.', effects: [{ cid: 'story', flag: 'mq2_cellar_stair', flagText: 'the party went down the side stair toward the seized-ale cellar' }] },
+      failure: { text: 'A step creaks, and somewhere below a voice stops mid-song and asks who is there.', effects: [] } },
+    { id: 'office', label: 'Climb the stair to the Head Office upstairs', tags: ['sneak'], check: { skill: 'stealth', dc: 14 }, hint: 'The Head Official likes paperwork in order, and visitors who arrive quietly.',
+      success: { text: 'The stair climbs to a landing with a frosted door marked HEAD OFFICE. Through the glass, a small shape sits behind a desk stacked with forms.', effects: [{ cid: 'story', flag: 'mq2_office_stair', flagText: 'the party climbed the stair toward the Head Office upstairs' }] },
+      failure: { text: 'The stair is louder than it looks, and a bell on the landing gives a small, disapproving ring.', effects: [] } },
+    { id: 'key', label: 'Try the pass-key and see which locks it knows', tags: ['clue'], check: { skill: 'investigation', dc: 14 }, hint: 'A Works key usually has a tag, and Works tags are very proud of themselves.',
+      success: { text: 'The key\u2019s little tag lists two doors, CELLAR and OFFICE, and a third line scratched out so thoroughly that only the word RELEASE can still be read.', effects: [{ cid: 'story', flag: 'mq2_passkey_read', flagText: 'the party read the pass-key\u2019s tag: cellar, office, and a scratched-out release' }] },
+      failure: { text: 'The tag is smudged with mop water, and the key looks like every other key in the Works.', effects: [] } },
+  ],
+  freeDc: 14, absentText: 'Stands at the split in the passage with the others and lets the table decide. No roll.',
+  after: { effects: [] },
+  next: 'What the party does about the cellar, the Head Office and Splurt\u2019s Form 9-C depends on tonight.',
+};
+export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, MQ2_WORKS_CROSSROADS_SCENE];
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, MQ2_WORKS_CROSSROADS_SCENE, ...MQ2_SCULLERY_FIGHT_SCENES];
 
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },
