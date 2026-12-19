@@ -739,8 +739,44 @@ export const MQ2_WORKS_CROSSROADS_SCENE = {
   after: { effects: [] },
   next: 'What the party does about the cellar, the Head Office and Splurt\u2019s Form 9-C depends on tonight.',
 };
-export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, MQ2_WORKS_CROSSROADS_SCENE];
-export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, MQ2_WORKS_CROSSROADS_SCENE, ...MQ2_SCULLERY_FIGHT_SCENES];
+// Main Quest 2, Night 107 on ("The Cellar Watch"): Wes approved a fight on Dec 19 2026 (7:24 AM PT, "Fight") as the consequence of Night 106,
+// where Biggus creaked a step on the narrow side stair down to the seized-ale cellar and a voice below stopped mid-song and asked who was there.
+// The Works cellar watch comes out of the barrel vaults. Four SRD templates with name overlays, main-quest tier (Medium AC 13, acAdj -1 on the
+// soft ones), foe fix on. Total foe HP 91 (Medium). Map 16 x 9 of 10-ft squares; enemy placement follows Wes's Dec 18 2026 rule: only the
+// sergeant (vanguard) can reach the back line on turn 1, even Dashing; the other three start 12 to 13 squares from Boobington and Yäest.
+// The encounter is started by a logged GM step before Night 107 opens (this scene only plays the rounds); a win pays the foes' XP with the
+// battle bonus and sets mq2_cellar_watch_beaten.
+export const MQ2_CELLAR_FIGHT = {
+  name: 'The Cellar Watch', place: 'The Confiscation Works \u00b7 the seized-ale cellar stair', bg: 'underground', time: 'Night',
+  map: { w: 16, h: 9, terrain: { '6,1': 'wall', '6,7': 'wall', '10,0': 'wall', '10,8': 'wall', '9,4': 'difficult', '9,5': 'difficult' } },
+  partyPos: [[3, 3], [3, 5], [1, 3], [1, 5]],
+  loot: { coin: 0 },
+  foes: [
+    { monster: 'tough', name: 'Cellar Watch Sergeant', pos: [8, 4], uid: 'sergeant', tier: 'Medium', acAdj: 0, defeatText: 'The sergeant sits down on the stair, hiccups, and asks who authorized any of this.' },
+    { monster: 'tough', name: 'Barrel Watchman', pos: [13, 2], uid: 'watch1', tier: 'Medium', acAdj: -1, defeatText: 'The barrel watchman drops his mace and leans on a keg as if he meant to all along.' },
+    { monster: 'scout', name: 'Cellar Crossbowman', pos: [14, 4], uid: 'xbow', tier: 'Medium', acAdj: 0, defeatText: 'The crossbowman lowers his bow and decides this is above his pay grade.' },
+    { monster: 'guard', name: 'Keg Guard', pos: [13, 6], uid: 'kegguard', tier: 'Medium', acAdj: -1, defeatText: 'The keg guard drops his spear, and a confiscated mug rolls away from his belt.' } ],
+  opening: ['Previously: on the narrow side stair down to the seized-ale cellar a step creaked under Biggus, and a voice below stopped mid-song and asked who was there.',
+    'The answer comes up the stair in boots. The Cellar Watch, who guard Mags\u2019s confiscated kegs and have been sampling them, storm out of the barrel vaults: the Cellar Watch Sergeant at 8, 4 with his mace already swinging, a Barrel Watchman back at 13, 2, the Cellar Crossbowman at 14, 4, and a Keg Guard at 13, 6 with a spear and a guilty mug. Stacked barrels at 6, 1 and 6, 7 and keg racks at 10, 0 and 10, 8 are in the way, and a spill of ale at 9, 4 to 9, 5 is slippery going.',
+    'The party is on the stair: Biggus at 3, 3 and Gorlock at 3, 5 in front, with Boobington at 1, 3 and Y\u00e4est at 1, 5 behind them. It is a **main-quest fight**, round 1 tonight, then new orders. Set where you move, what you do, and a standing order for when things go wrong.'],
+  quote: { who: 'The Cellar Watch Sergeant, squinting up the stair', text: '\u201cWho\u2019s there? Whoever it is, you are not on the keg list, and nobody touches the kegs without being on the keg list.\u201d' },
+  victory: 'The stair goes quiet, the sergeant snores against a barrel, and the seized kegs are unguarded.',
+  previously: {},
+};
+export const MQ2_CELLAR_FIGHT_ROUNDS = 10; // one scene per round, the GM opens the next each night
+export const MQ2_CELLAR_FIGHT_SCENES = Array.from({ length: MQ2_CELLAR_FIGHT_ROUNDS }, (_, i) => {
+  const r = i + 1, f = MQ2_CELLAR_FIGHT;
+  return {
+    id: `mq2_cellar_battle_${r}`, adventure: 'a1', quest: MAIN_QUEST_2_ID, battle: true, title: r === 1 ? f.name : `${f.name} (cont.)`, place: f.place, bg: f.bg, time: f.time,
+    prose: r === 1 ? [...f.opening] : [...(f.previously?.[r] ? [f.previously[r]] : []), `The fight (${f.name}) goes on at the seized-ale cellar stair. The table has stopped for new orders: set where you move, what you do, and a standing order for when things go wrong. The fight picks up where it stopped and plays to the end of that round, then the table stops again.`],
+    ...(r === 1 ? { quote: f.quote } : {}),
+    moves: [], freeDc: 14, absentText: 'Fights on their preset stance.',
+    after: { victory: { effects: [{ flag: 'mq2_cellar_watch_beaten', flagText: 'the cellar watch is beaten and the seized-ale cellar is open' }] } },
+    next: 'The fight goes on. Orders for the next round are due after this one resolves.',
+  };
+});
+export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, MQ2_WORKS_CROSSROADS_SCENE, ...MQ2_CELLAR_FIGHT_SCENES];
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, MQ2_WORKS_CROSSROADS_SCENE, ...MQ2_SCULLERY_FIGHT_SCENES, ...MQ2_CELLAR_FIGHT_SCENES];
 
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },
