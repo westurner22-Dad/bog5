@@ -763,6 +763,7 @@ export const MQ2_CELLAR_FIGHT = {
   victory: 'The stair goes quiet, the sergeant snores against a barrel, and the seized kegs are unguarded.',
   previously: { 2: 'Previously: nobody on the party side was hit in the first round, Y\u00e4est is at 12 of 27 after Biggus\u2019s Healing Hands, Gorlock charged forward to 7, 3 with the Cellar Watch Sergeant right beside him at 8, 4 and the Keg Guard at 8, 2, Boobington\u2019s Sorcerous Burst singed the Keg Guard to 10 of 11, and the Barrel Watchman at 11, 2 and the Cellar Crossbowman at 15, 5 are still shooting from the back.' ,
     3: 'Previously: the Keg Guard is down, dropped by Y\u00e4est\u2019s dart and Gorlock\u2019s scimitar, nobody on the party side has been hit, Y\u00e4est is back to 27 of 27 at 2, 4 after Healing Word and Biggus\u2019s Lay on Hands, Gorlock is at 7, 3 with the Cellar Watch Sergeant at 8, 4 and the Barrel Watchman at 8, 2 beside him, and the Cellar Crossbowman is still at 15, 5.',
+    4: 'Previously: nobody on either side fell in round 3 and nobody on the party side has been hit, Y\u00e4est\u2019s ranged True Strike and Gorlock\u2019s scimitar both missed the Cellar Watch Sergeant, Biggus dashed but stayed at 1, 5, Boobington moved to 5, 1 and his Sorcerous Burst grazed the Cellar Crossbowman to 15 of 16, Gorlock is still at 7, 3 with the sergeant at 8, 4 and the Barrel Watchman at 8, 2 beside him, and Y\u00e4est is at 2, 4.',
   },
 };
 export const MQ2_CELLAR_FIGHT_ROUNDS = 10; // one scene per round, the GM opens the next each night
