@@ -13,6 +13,10 @@ test('players can still lock and unlock before the cutoff, and not after (unchan
   assert.equal(N.canAct({ status: 'open', cutoffMs: 2000 }, 2000), false);
 });
 test('gm resolve refuses without an explicit go', () => {
+  const work = new URL('../gm/work/', import.meta.url);
+  fs.mkdirSync(work, { recursive: true });
+  const tok = new URL('../gm/work/dev-admin-token', import.meta.url);
+  if (!fs.existsSync(tok)) fs.writeFileSync(tok, 'test-admin-token\n');
   for (const extra of [[], ['--wes-said-so'], ['--wes-said-so', '--dry-run']]) {
     const r = spawnSync(process.execPath, [GM, 'resolve', '1', ...extra], { encoding: 'utf8', env: (() => { const e = { ...process.env }; delete e.BOG5_SA_JSON; delete e.BOG4_SA_JSON; delete e.BOG5_ALLOW_LIVE; return e; })() });
     assert.notEqual(r.status, 0); assert.match(r.stdout + r.stderr, /only when Wes says so/);

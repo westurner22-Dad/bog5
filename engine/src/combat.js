@@ -2,11 +2,13 @@
 // night; a mid-round resume finishes that round and stops at the boundary) with stop triggers, absentee stances, and pause/resume at the 9 PM PT cutoff. Each turn is one event.
 import { deriveSheet, mod, twoWeaponOn, marginDamageOn, MARGIN_DAMAGE_NIGHT } from './character.js';
 import { itemDef, componentFor } from './rules/items.js';
-import { spellModel, cantripDice } from './rules/spellEffects.js';
+import { spellModel, cantripDice, spellTargeting } from './rules/spellEffects.js';
 import { CONDITIONS, flag } from './rules/conditions.js';
 import { monsterTemplate, NPC_ON_HIT } from './monsters.js';
 import { SPECIES } from './rules/origins.js';
 import SRD from '../srd/data/srd.js';
+import { evaluateMopUp } from './mopUp.js';
+import { normalizeHazards, normalizeTelegraphs, hazardInRange, activeTelegraphs, telegraphStillActive, hazardAoeCells, chebyshev } from './phase2.js';
 
 export const STOP = { ally_down: 'An ally dropped to 0 HP', new_enemy: 'New enemies arrived', boss_phase: 'The boss changed phase', concentration_broken: 'Concentration broke', order_impossible: 'An order could not be carried out', round_limit: 'One round resolved', victory: 'Victory', defeat: 'The party fell', fled: 'The party fled' };
 export const STANCES = { cautious: 'Dodge when threatened, hold ground, spend nothing', support: 'Help / heal-cantrip / stabilize allies, free attacks otherwise', aggressive: 'Attack the nearest enemy with the best free attack' };
@@ -104,6 +106,7 @@ function speedOf(g, c) {
   let s = c.kind === 'pc' ? sheet(g, c).speed : c.speed - (c.tactics?.exhaustion || 0);
   if (flag(conds(g, c), 'speed0') || hasCond(g, c, 'grappled')) return 0;
   if (effects(g, c).some(e => e.id === 'slow')) s = Math.max(0, s - 10);
+  if (c.kind !== 'pc' && effects(g, c).some(e => e.id === 'longstrider')) s += 10;
   return s;
 }
 // greedy step-by-step movement toward a goal distance; triggers opportunity attacks; returns feet used
@@ -180,21 +183,87 @@ function saveRoll(g, c, ab, dc, why) {
   if (['str', 'dex'].includes(ab) && flag(conds(g, c), 'autoFailStrDex')) { say(g, `${c.name} auto-fails the ${ab.toUpperCase()} save (${why}).`); return { ok: false, total: 0, auto: true }; }
   let m, adv = false, dis = false;
   if (c.kind === 'pc') { const s = sheet(g, c); m = s.saves[ab].v; if (ab === 'str' && hasEff(g, c, 'rage')) adv = true; if (ab === 'dex' && ch(g, c).cls === 'barbarian' && ch(g, c).level >= 2 && !flag(conds(g, c), 'noActions')) adv = true; }
-  else m = c.saves[ab];
+  else { m = c.saves[ab] + (hasEff(g, c, 'warding_bond') ? 1 : 0); }
   if (ab === 'dex' && hasCond(g, c, 'restrained')) dis = true;
+  const enh = effects(g, c).find(e => e.id === 'enhance_ability'); if (enh && enh.ability === ab) adv = true;
+  if (ab === 'str' && hasEff(g, c, 'enlarge')) adv = true;
+  if (ab === 'str' && hasEff(g, c, 'reduce')) dis = true;
   const r = d20Test(g, c, 'save', { adv, dis, why: `${ab.toUpperCase()} save vs DC ${dc} (${why})` }); const total = r.nat + m + r.bonus;
   return { ok: total >= dc, total, nat: r.nat, mod: m, bonus: r.bonus };
 }
 
 // ---------- damage / healing / death
+const WARD_TYPES = ['Aberration', 'Celestial', 'Elemental', 'Fey', 'Fiend', 'Undead'];
+function endWardingBond(g, tgt, why) {
+  tgt = C(g, tgt.uid) || tgt; const bond = effects(g, tgt).find(e => e.id === 'warding_bond'); if (!bond) return;
+  remEff(g, tgt, e => e.id === 'warding_bond');
+  const caster = C(g, bond.src); if (caster) remEff(g, caster, e => e.id === 'warding_bond_caster' && e.partner === tgt.uid);
+  say(g, `Warding Bond on ${tgt.name} ends${why ? ` (${why})` : ''}.`);
+}
+function endBondsFor(g, c) {
+  if (!enc(g)) return;
+  for (const x of Object.values(enc(g).combatants)) {
+    if (effects(g, x).some(e => e.id === 'warding_bond' && (e.src === c.uid || x.uid === c.uid))) endWardingBond(g, x, c.uid === x.uid ? 'the bonded creature fell' : 'the caster fell');
+    if (effects(g, x).some(e => e.id === 'warding_bond_caster' && x.uid === c.uid)) {
+      const partner = effects(g, x).find(e => e.id === 'warding_bond_caster')?.partner; remEff(g, x, e => e.id === 'warding_bond_caster');
+      if (partner && C(g, partner)) endWardingBond(g, C(g, partner), 'the caster fell');
+    }
+  }
+}
+function shareWardingBond(g, T, tgt, dmg, type, opt) {
+  if (opt?.fromBond || !(dmg > 0)) return;
+  const bond = effects(g, tgt).find(e => e.id === 'warding_bond'); if (!bond) return;
+  const caster = C(g, bond.src); if (!caster || isDead(g, caster) || hpOf(g, caster) <= 0) { endWardingBond(g, tgt, 'the caster is down'); return; }
+  if (D(g, tgt, caster) > 60) { endWardingBond(g, tgt, 'more than 60 feet apart'); return; }
+  say(g, `${caster.name} takes ${dmg} ${type} through Warding Bond.`);
+  applyDamage(g, T, caster, dmg, type, { magical: true, fromBond: true });
+  if (!C(g, caster.uid) || hpOf(g, C(g, caster.uid)) <= 0) endWardingBond(g, tgt, 'the caster dropped to 0 HP');
+}
+function breakCharmOnDamage(g, tgt, by) {
+  if (!by || !hasCond(g, tgt, 'charmed')) return;
+  const chm = conds(g, tgt).find(x => x.id === 'charmed' && x.spell === 'animal_friendship'); if (!chm) return;
+  if (by.side === C(g, chm.src)?.side || by.uid === chm.src) { remCond(g, tgt, 'charmed'); say(g, `${tgt.name} is no longer charmed (Animal Friendship ends when it takes damage).`); }
+}
+function dismissSteed(g, steed) {
+  if (!steed?.steed) return;
+  g.set(['encounter', 'combatants', steed.uid, 'hp', 'cur'], 0); g.set(['encounter', 'combatants', steed.uid, 'fled'], true);
+  say(g, `${steed.name} disappears.`);
+}
+function dismissSteedOf(g, caster) {
+  if (!enc(g)) return;
+  for (const x of Object.values(enc(g).combatants)) if (x.steed && x.master === caster.uid && up(g, x)) dismissSteed(g, x);
+}
+function breakInvisibility(g, c) {
+  if (!c) return;
+  if (hasCond(g, c, 'invisible') || hasEff(g, c, 'invisibility')) { remCond(g, c, 'invisible'); remEff(g, c, e => e.id === 'invisibility'); say(g, `${c.name} is visible again.`); }
+}
+export function squareFtOf(g) { return squareFt(g); }
+export function zoneContains(g, zone, pos) {
+  if (!zone || !pos) return false;
+  const origin = zone.follow && C(g, zone.follow) ? C(g, zone.follow).pos : zone.origin;
+  if (!origin) return false;
+  return D(g, { pos: origin, size: 1 }, { pos, size: 1 }) <= (zone.radiusFt || 0);
+}
+export function zoneSquares(g, zone) {
+  const e = enc(g); if (!e?.map || !zone) return [];
+  const out = []; for (let y = 0; y < e.map.h; y++) for (let x = 0; x < e.map.w; x++) if (zoneContains(g, zone, [x, y])) out.push([x, y]);
+  return out;
+}
+function addZone(g, zone) { const list = [...(enc(g).zones || [])]; list.push(zone); g.set(['encounter', 'zones'], list); }
+function zoneSpec(id, m, up_) {
+  const z = m.zone; if (!z) return null;
+  return { radiusFt: (z.radiusFt || 0) + (z.radiusPerSlot || 0) * (up_ || 0), shape: z.shape || 'sphere', color: z.color, label: z.label || SRD.spells[id]?.name || id };
+}
 export function applyDamage(g, T, tgt, amount, type, opt = {}) {
   tgt = C(g, tgt.uid); if (isDead(g, tgt) || amount <= 0) return 0;
   let resist = [], immune = [], vuln = [];
   if (tgt.kind === 'pc') { resist = sheet(g, tgt).resist; } else { resist = tgt.resist; immune = tgt.immune; vuln = tgt.vuln; }
   if (flag(conds(g, tgt), 'resistAll')) resist = [...resist, type];
+  if (hasEff(g, tgt, 'warding_bond')) { resist = [...resist, type]; }
   let dmg = amount; const why = [];
   if (immune.includes(type)) { dmg = 0; why.push('immune'); } else { if (resist.includes(type)) { dmg = Math.floor(dmg / 2); why.push('resisted'); } if (vuln.includes(type)) { dmg *= 2; why.push('vulnerable'); } }
   if (dmg <= 0) { say(g, `${tgt.name} takes no ${type} damage (${why.join(', ')}).`); return 0; }
+  const finishDmg = dealt => { shareWardingBond(g, T, tgt, dealt, type, opt); breakCharmOnDamage(g, tgt, opt.by); return dealt; };
   const o = obj(g, tgt); let temp = o.hp.temp || 0, cur = o.hp.cur;
   const fromTemp = Math.min(temp, dmg); temp -= fromTemp; let rest = dmg - fromTemp;
   const max = maxHp(g, tgt);
@@ -202,20 +271,21 @@ export function applyDamage(g, T, tgt, amount, type, opt = {}) {
     const P = base(tgt); const c0 = ch(g, tgt);
     if (cur === 0) { // damage while at 0 HP
       g.set([...P, 'hp', 'temp'], temp);
-      if (rest >= max) { kill(g, tgt, 'massive damage at 0 HP'); return dmg; }
+      if (rest >= max) { kill(g, tgt, 'massive damage at 0 HP'); return finishDmg(dmg); }
       const f = c0.death.f + (opt.crit ? 2 : 1); g.set([...P, 'death', 'f'], Math.min(3, f)); g.set([...P, 'death', 'stable'], false); say(g, `${tgt.name} takes damage at 0 HP: ${opt.crit ? 2 : 1} death save failure(s).`);
-      if (f >= 3) kill(g, tgt, 'three failed death saves'); return dmg;
+      if (f >= 3) kill(g, tgt, 'three failed death saves'); return finishDmg(dmg);
     }
     let nhp = cur - rest;
     if (nhp <= 0) {
       const over = -nhp;
-      if (over >= max) { g.set([...P, 'hp'], { cur: 0, temp }); kill(g, tgt, `massive damage (${over} over 0 ≥ ${max} max HP)`); return dmg; }
+      if (over >= max) { g.set([...P, 'hp'], { cur: 0, temp }); kill(g, tgt, `massive damage (${over} over 0 ≥ ${max} max HP)`); return finishDmg(dmg); }
       const sh = sheet(g, tgt);
-      if (SPECIES[c0.species].relentless && sh.resources.relentless_endurance?.left > 0) { g.set([...P, 'resSpent', 'relentless_endurance'], (c0.resSpent.relentless_endurance || 0) + 1); g.set([...P, 'hp'], { cur: 1, temp }); say(g, `${tgt.name}'s Relentless Endurance: drops to 1 HP instead.`); return dmg; }
+      if (SPECIES[c0.species].relentless && sh.resources.relentless_endurance?.left > 0) { g.set([...P, 'resSpent', 'relentless_endurance'], (c0.resSpent.relentless_endurance || 0) + 1); g.set([...P, 'hp'], { cur: 1, temp }); say(g, `${tgt.name}'s Relentless Endurance: drops to 1 HP instead.`); return finishDmg(dmg); }
       g.set([...P, 'hp'], { cur: 0, temp }); g.set([...P, 'death'], { s: 0, f: 0, stable: false, dead: false });
       addCond(g, tgt, { id: 'unconscious', src: 'dying' }); addCond(g, tgt, { id: 'prone', src: 'dying' });
       say(g, `${tgt.name} drops to 0 HP and is dying!`); endConcentration(g, tgt, 'unconscious'); trig(g, 'ally_down', tgt.name); remEff(g, tgt, e => e.id === 'rage');
-      return dmg;
+      endBondsFor(g, tgt); dismissSteedOf(g, tgt);
+      return finishDmg(dmg);
     }
     g.set([...P, 'hp'], { cur: nhp, temp });
   } else {
@@ -227,12 +297,21 @@ export function applyDamage(g, T, tgt, amount, type, opt = {}) {
   // concentration
   const o2 = obj(g, tgt);
   if (o2.conc && up(g, tgt)) { const dc = Math.min(30, Math.max(10, Math.floor(dmg / 2))); const r = saveRoll(g, tgt, 'con', dc, 'concentration'); if (!r.ok) { say(g, `${tgt.name} loses concentration on ${o2.conc.spell} (CON ${r.total} vs DC ${dc}).`); endConcentration(g, tgt, 'failed save'); } else say(g, `${tgt.name} keeps concentration (CON ${r.total} vs DC ${dc}).`); }
-  return dmg;
+  if (tgt.kind !== 'pc' && hpOf(g, tgt) <= 0) dismissSteed(g, tgt);
+  if (opt.by?.uid && enc(g)) {
+    const dealt = dmg;
+    const map = { ...(enc(g).roundDamage || {}) };
+    map[opt.by.uid] = (map[opt.by.uid] || 0) + dealt;
+    g.set(['encounter', 'roundDamage'], map);
+  }
+  if (tgt.boss && hpOf(g, tgt) <= 0) clearBossTelegraphs(g, tgt.uid, 'the boss is down');
+  return finishDmg(dmg);
 }
 function kill(g, c, why) {
   if (c.kind !== 'pc') { g.set([...base(c), 'hp', 'cur'], 0); return; }
   const P = base(c); g.set([...P, 'hp', 'cur'], 0); g.set([...P, 'death'], { s: 0, f: 3, stable: false, dead: true });
   say(g, `${c.name} DIES (${why}).`); endConcentration(g, c, 'died'); trig(g, 'ally_down', `${c.name} died`);
+  endBondsFor(g, c); dismissSteedOf(g, c);
 }
 export function heal(g, tgt, amt, src) {
   tgt = C(g, tgt.uid) || tgt; if (isDead(g, tgt)) return 0; const o = obj(g, tgt); const max = maxHp(g, tgt);
@@ -246,6 +325,7 @@ export function endConcentration(g, c, why) {
   for (const x of all) { const ob = obj(g, x); if (!ob) continue;
     if ((ob.effects || []).some(e => e.conc === c.uid)) setEffects(g, x, ob.effects.filter(e => e.conc !== c.uid));
     if ((ob.conditions || []).some(e => e.conc === c.uid)) setConds(g, x, ob.conditions.filter(e => e.conc !== c.uid)); }
+  if (g.state.encounter?.zones) g.set(['encounter', 'zones'], g.state.encounter.zones.filter(z => z.conc !== c.uid && z.caster !== c.uid));
   if (g.state.encounter && ['failed save', 'unconscious', 'incapacitated'].includes(why)) trig(g, 'concentration_broken', `${c.name}: ${SRD.spells[sp]?.name || sp}`);
 }
 export function deathSave(g, c) {
@@ -258,12 +338,49 @@ export function deathSave(g, c) {
 }
 
 // ---------- attacks
-const acOf = (g, c) => (c.kind === 'pc' ? sheet(g, c).ac.v : c.ac + (hasEff(g, c, 'shield_of_faith') ? 2 : 0));
+const acOf = (g, c) => (c.kind === 'pc' ? sheet(g, c).ac.v : c.ac + (hasEff(g, c, 'shield_of_faith') ? 2 : 0) + (hasEff(g, c, 'warding_bond') ? 1 : 0));
 function bestWeapon(g, c, target, meleeOnly) {
   const s = sheet(g, c); const d = D(g, c, target); let list = s.attacks.filter(a => a.weapon !== 'unarmed' || s.cls === 'monk');
   list = list.filter(a => (a.melee ? d <= a.reach : !meleeOnly && d <= (a.range?.[1] || 0) && (!a.ammo || ammoLeft(g, c, a) > 0)));
   if (!list.length) list = s.attacks.filter(a => a.melee && d <= a.reach);
   return list.sort((a, b) => (b.toHit * 2 + avg(b.dice) + b.dmgBonus) - (a.toHit * 2 + avg(a.dice) + a.dmgBonus))[0] || null;
+}
+const thrownWeapon = a => !!(a?.properties || []).includes('thrown');
+const weaponThrowRange = a => a?.range?.[1] || a?.range?.[0] || 20;
+function findOrderedWeapon(g, c, key) {
+  if (!key || c.kind !== 'pc') return null;
+  const s = sheet(g, c);
+  const hit = s.attacks.find(a => a.uid === key || a.weapon === key) || (s.offhandAttacks || []).find(a => a.uid === key || a.weapon === key);
+  if (hit) return hit;
+  const inst = (ch(g, c).inventory || []).find(i => i.uid === key || i.id === key);
+  if (!inst) return null;
+  const d = itemDef(inst); if (d.kind !== 'weapon') return null;
+  const proto = s.attacks.find(a => a.weapon === d.id) || s.attacks.find(a => a.melee === !!d.melee && a.weapon !== 'unarmed') || s.attacks[0];
+  return { uid: inst.uid, slot: inst.slot || null, name: d.name, weapon: d.id, ability: proto?.ability || (d.melee ? 'str' : 'dex'), proficient: proto?.proficient ?? true, toHit: proto?.toHit ?? 0, parts: proto?.parts || [], dice: d.versatile && !s.attacks.some(a => a.slot === 'off') ? d.versatile : d.dice, dmgBonus: proto?.dmgBonus ?? 0, dmgParts: proto?.dmgParts || [], type: d.type, mastery: d.mastery || null, properties: d.properties || [], melee: !!d.melee, range: d.range, ammo: d.ammo, light: (d.properties || []).includes('light'), reach: (d.properties || []).includes('reach') ? 10 : 5, magical: !!d.plus };
+}
+function weaponCanHit(g, c, w, t) {
+  if (!w || !t) return false;
+  const d = D(g, c, t);
+  if (w.melee && d <= (w.reach || 5)) return true;
+  if (!w.melee) return d <= (w.range?.[1] || w.range?.[0] || 0) && (!w.ammo || ammoLeft(g, c, w) > 0);
+  if (thrownWeapon(w)) return d <= weaponThrowRange(w);
+  return false;
+}
+function attackProfile(w, dist) {
+  if (!w) return w;
+  if (w.melee && thrownWeapon(w) && dist > (w.reach || 5)) return { ...w, melee: false };
+  return w;
+}
+function rangedOrThrownWeapon(g, c, t) {
+  const s = sheet(g, c); const seen = new Set(); const list = [];
+  const add = a => { if (!a || a.weapon === 'unarmed' || seen.has(a.uid || a.weapon)) return; seen.add(a.uid || a.weapon); if (!a.melee || thrownWeapon(a)) list.push(a); };
+  for (const a of s.attacks) add(a);
+  for (const inst of ch(g, c).inventory || []) { const d = itemDef(inst); if (d.kind === 'weapon' && (!d.melee || (d.properties || []).includes('thrown'))) add(findOrderedWeapon(g, c, inst.uid || inst.id)); }
+  return list.filter(a => weaponCanHit(g, c, a, t)).sort((a, b) => (b.toHit * 2 + avg(b.dice) + b.dmgBonus) - (a.toHit * 2 + avg(a.dice) + a.dmgBonus))[0] || null;
+}
+function namedFoe(g, c, sel) {
+  if (!sel || typeof sel !== 'string' || !enc(g).combatants[sel]) return null;
+  const t = C(g, sel); return t.side !== c.side ? t : null;
 }
 const avg = e => { const m = String(e).match(/(\d+)d(\d+)/); return m ? m[1] * (+m[2] + 1) / 2 : 0; };
 function ammoItem(g, c, a) { const c0 = ch(g, c); const w = itemDef({ id: a.weapon }); return c0.inventory.find(i => { const d = itemDef(i); return d.kind === 'ammo' && w.ammo && d.ammo === ammoKind(w) && i.qty > 0; }); }
@@ -284,6 +401,9 @@ export function attack(g, T, a, t, atk, opt = {}) {
   if (hasCond(g, t, 'prone')) { if (melee && d <= 5) adv = true; else { dis = true; why.push('prone target at range'); } }
   if (hasEff(g, t, 'dodge') && conscious(g, t)) { dis = true; why.push('target Dodging'); }
   if (hasEff(g, t, 'faerie_fire')) adv = true;
+  if (hasCond(g, a, 'invisible') && !hasEff(g, t, 'starry_wisp') && !hasEff(g, t, 'mind_spike')) { adv = true; why.push('Invisible'); }
+  if (hasCond(g, t, 'invisible') && !hasEff(g, t, 'starry_wisp') && !(hasEff(g, t, 'mind_spike') && effects(g, t).some(e => e.id === 'mind_spike' && e.src === a.uid))) { dis = true; why.push('target Invisible'); }
+  if (hasEff(g, t, 'protection_from_evil_and_good') && WARD_TYPES.includes(a.type)) { dis = true; why.push('Protection from Evil and Good'); }
   if (hasEff(g, t, 'guiding_bolt_adv')) { adv = true; remEff(g, t, e => e.id === 'guiding_bolt_adv'); }
   if (hasEff(g, t, 'reckless')) adv = true;
   if (effects(g, a).some(e => e.id === 'vex' && e.target === t.uid)) { adv = true; remEff(g, a, e => e.id === 'vex' && e.target === t.uid); why.push('Vex'); }
@@ -342,6 +462,8 @@ export function attack(g, T, a, t, atk, opt = {}) {
     if (!T.frenzy && c0.cls === 'barbarian' && c0.subclass && hasEff(g, a, 'rage') && hasEff(g, a, 'reckless') && atk.ability === 'str') { T.frenzy = true; extra.push([`${+P.rageDamage}d6`, atk.type, 'Frenzy']); }
     if (!T.divineStrike && c0.cls === 'cleric' && c0.level >= 7 && !atk.spell) { T.divineStrike = true; extra.push(['1d8', 'radiant', 'Blessed Strikes']); }
     if (atk.trueStrike) extra.push([atk.trueStrike, 'radiant', 'True Strike']);
+    if (!atk.spell && hasEff(g, a, 'divine_favor')) extra.push(['1d4', 'radiant', 'Divine Favor']);
+    if (!atk.spell && hasEff(g, a, 'enlarge')) extra.push(['1d4', atk.type, 'Enlarge']);
     if (atk.spell && atk.agonizing) flat += P.mods.cha;
     if (P.gwf && !atk.spell && atk.melee && (atk.twoHanded || atk.properties.includes('versatile'))) opt.gwf = true;
   } else if (atk.extra) {
@@ -353,7 +475,10 @@ export function attack(g, T, a, t, atk, opt = {}) {
     }
   }
   let main;
-  if (pc) {
+  if (atk.burst) {
+    const burst = rollSorcerousBurst(g, dice, atk.burst.mod, crit); main = { total: burst.total + (flat || 0), faces: burst.faces };
+    if (burst.extra) say(g, `Sorcerous Burst exploded ${burst.extra} extra d8${burst.extra === 1 ? '' : 's'} (${burst.faces.join(', ')}).`);
+  } else if (pc) {
     main = g.roll(dice, { crit, minFace: opt.gwf ? 3 : 0 }, `${atk.name} damage`);
     if (P.savage && !T.savage && !atk.spell && atk.weapon !== 'unarmed') { const again = g.roll(dice, { crit, minFace: opt.gwf ? 3 : 0 }, 'Savage Attacker reroll'); T.savage = true; if (again.total > main.total) main = again; }
     if (atk.explode && atk.explodeMax > 0) { // Sorcerous Burst: each 8 on a d8 adds another d8, up to explodeMax extra dice (an extra 8 keeps it going)
@@ -362,6 +487,7 @@ export function attack(g, T, a, t, atk, opt = {}) {
       if (add) main = { ...main, total: main.total + add };
     }
     main = { ...main, total: main.total + (flat || 0) };
+    if (!atk.spell && hasEff(g, a, 'reduce')) { const pen = g.roll('1d4', {}, 'Reduce').total; main = { ...main, total: Math.max(1, main.total - pen) }; }
   } else main = g.roll(dice, { crit }, `${atk.name} damage`);
   const byType = { [atk.type]: Math.max(0, main.total) };
   for (const [e, ty] of extra) byType[ty] = (byType[ty] || 0) + g.roll(e, { crit }, ty + ' extra').total;
@@ -375,6 +501,7 @@ export function attack(g, T, a, t, atk, opt = {}) {
     if (tc0.cls === 'rogue' && tc0.level >= 5 && T.orders?.[t.cid]?.reactions?.uncanny_dodge !== false) { for (const k of Object.keys(byType)) byType[k] = Math.floor(byType[k] / 2); g.set(['encounter', 'combatants', t.uid, 'reaction'], false); say(g, `${t.name} uses Uncanny Dodge: damage halved.`); }
     else if (tc0.cls === 'monk' && tc0.level >= 3 && ['bludgeoning', 'piercing', 'slashing'].includes(atk.type) && T.orders?.[t.cid]?.reactions?.deflect !== false && tot >= 6) { const red = g.roll('1d10', {}, 'Deflect Attacks').total + sheet(g, t).mods.dex + tc0.level; byType[atk.type] = Math.max(0, byType[atk.type] - red); g.set(['encounter', 'combatants', t.uid, 'reaction'], false); say(g, `${t.name} Deflects Attacks: −${red}.`); } }
   let dealt = 0; for (const [ty, v] of Object.entries(byType)) dealt += applyDamage(g, T, t, v, ty, { crit, magical: atk.magical, by: a });
+  breakInvisibility(g, a);
   if (T.searing) { const victim = C(g, t.uid); if (up(g, victim)) { addEff(g, victim, { id: 'searing_smite', src: a.uid, dice: T.searing.dice, dc: T.searing.dc, rounds: 100 }); say(g, `${t.name} is lit by Searing Smite.`); } T.searing = null; }
   if (pc && up(g, C(g, t.uid)) && ch(g, a).cls === 'monk' && ch(g, a).level >= 5 && atk.melee && !atk.spell && !T.stunUsed && T.orders?.[a.cid]?.stunningStrike && P.resources.focus?.left > 0) { T.stunUsed = true; g.set(['chars', a.cid, 'resSpent', 'focus'], (ch(g, a).resSpent.focus || 0) + 1); const sr = saveRoll(g, C(g, t.uid), 'con', 8 + P.mods.wis + P.pb, 'Stunning Strike'); if (!sr.ok) { addCond(g, C(g, t.uid), { id: 'stunned', src: a.uid, untilSrcTurn: true }); say(g, `${t.name} is Stunned.`); } else addEff(g, C(g, t.uid), { id: 'stun_half_speed', src: a.uid, rounds: 1 }); }
   // mastery riders (pc)
@@ -401,9 +528,22 @@ function smiteDice(m, L) {
   if (above > 0 && m.upcast) { const u = String(m.upcast).match(/^(\d+)d(\d+)$/); if (u) n += above * +u[1]; }
   return `${n}d${face}`;
 }
-function spendSlot(g, c, L) { const c0 = ch(g, c); const s = sheet(g, c).spellcasting; if (s.pact) g.set(['chars', c.cid, 'pactSpent'], c0.pactSpent + 1); else { const a = [...c0.slotsSpent]; while (a.length < L) a.push(0); a[L - 1] = (a[L - 1] || 0) + 1; g.set(['chars', c.cid, 'slotsSpent'], a); } }
+function npcSlotsLeft(c, L) { const slots = c.slots || []; const spent = c.slotsSpent || []; for (let i = L; i <= slots.length; i++) if ((slots[i - 1] || 0) - (spent[i - 1] || 0) > 0) return i; return 0; }
+function spendSlot(g, c, L) {
+  if (c.kind !== 'pc') { const a = [...(c.slotsSpent || [])]; while (a.length < L) a.push(0); a[L - 1] = (a[L - 1] || 0) + 1; g.set(['encounter', 'combatants', c.uid, 'slotsSpent'], a); return; }
+  const c0 = ch(g, c); const s = sheet(g, c).spellcasting; if (s.pact) g.set(['chars', c.cid, 'pactSpent'], c0.pactSpent + 1); else { const a = [...c0.slotsSpent]; while (a.length < L) a.push(0); a[L - 1] = (a[L - 1] || 0) + 1; g.set(['chars', c.cid, 'slotsSpent'], a); }
+}
 export function knowsSpell(c0, id) { const s = deriveSheet(c0).spellcasting; const mi = c0.choices.magicInitiate; if (s?.species?.cantrips.includes(id)) return true; return c0.cantrips.includes(id) || c0.prepared.includes(id) || (s?.always || []).includes(id) || (mi && (mi.cantrips.includes(id) || mi.spell === id)); }
+function knowsSpellC(g, c, id) { if (c.kind !== 'pc') return (c.spells || []).includes(id); return knowsSpell(ch(g, c), id); }
 function cannotCastWhy(g, c, id, L, T, opt = {}) {
+  if (c.kind !== 'pc') {
+    if (flag(conds(g, c), 'noActions')) return 'cannot act';
+    if (!(c.spells || []).length) return 'no spellcasting';
+    if (!knowsSpellC(g, c, id)) return 'not prepared';
+    if (L > 0 && T?.slotSpell && !opt.reaction) return 'only one spell with a spell slot per turn (2024 rule)';
+    if (L > 0 && !npcSlotsLeft(c, L)) return `no level ${L}+ slot left`;
+    return 'cannot cast';
+  }
   const c0 = ch(g, c); const s = sheet(g, c).spellcasting;
   if (flag(conds(g, c), 'noActions')) return 'cannot act';
   if (!s) return 'no spellcasting';
@@ -414,9 +554,16 @@ function cannotCastWhy(g, c, id, L, T, opt = {}) {
   if (L > 0) return `no level ${L}+ slot left`;
   return 'cannot cast';
 }
-function canCastNow(g, c, id, L, reaction) { const c0 = ch(g, c); const s = sheet(g, c).spellcasting; if (!s || !s.canCast || !knowsSpell(c0, id)) return false; if (flag(conds(g, c), 'noActions')) return false; if (L > 0) { if (!reaction && g._T?.slotSpell) return false; if (s.pact) return s.pactLeft > 0 && s.pact.level >= L; return s.slotsLeft[L - 1] > 0; } return true; }
-function affinity(g, c, type, T) { const c0 = ch(g, c); if (c0.cls === 'sorcerer' && c0.level >= 6 && c0.choices.dragon?.endsWith(':' + type) && !T?.affinity) { if (T) T.affinity = true; return deriveSheet(c0).mods.cha; } return 0; }
-const spellMod = (g, c, id) => { const c0 = ch(g, c); const s = sheet(g, c); const mi = c0.choices.magicInitiate; if (mi && (mi.cantrips.includes(id) || mi.spell === id) && !(s.spellcasting && classList(c0.cls).includes(id))) return { dc: s.spellcasting.miDc ?? 8 + s.mods[mi.ability] + s.pb, atk: s.spellcasting.miAttack ?? s.mods[mi.ability] + s.pb, mod: s.mods[mi.ability] }; const inn = c0.cls === 'sorcerer' && (obj(g, c).effects || []).some(e => e.id === 'innate_sorcery') ? 1 : 0; return { dc: s.spellcasting.dc + inn, atk: s.spellcasting.attack, mod: s.mods[s.spellcasting.ability] }; };
+function canCastNow(g, c, id, L, reaction) {
+  if (flag(conds(g, c), 'noActions')) return false;
+  if (c.kind !== 'pc') { if (!knowsSpellC(g, c, id)) return false; if (L > 0) { if (!reaction && g._T?.slotSpell) return false; return !!npcSlotsLeft(c, L); } return true; }
+  const c0 = ch(g, c); const s = sheet(g, c).spellcasting; if (!s || !s.canCast || !knowsSpell(c0, id)) return false; if (L > 0) { if (!reaction && g._T?.slotSpell) return false; if (s.pact) return s.pactLeft > 0 && s.pact.level >= L; return s.slotsLeft[L - 1] > 0; } return true;
+}
+function affinity(g, c, type, T) { if (c.kind !== 'pc') return 0; const c0 = ch(g, c); if (c0.cls === 'sorcerer' && c0.level >= 6 && c0.choices.dragon?.endsWith(':' + type) && !T?.affinity) { if (T) T.affinity = true; return deriveSheet(c0).mods.cha; } return 0; }
+const spellMod = (g, c, id) => {
+  if (c.kind !== 'pc') return { dc: c.spellDc ?? 12, atk: c.spellAttack ?? 4, mod: c.spellMod ?? 2 };
+  const c0 = ch(g, c); const s = sheet(g, c); const mi = c0.choices.magicInitiate; if (mi && (mi.cantrips.includes(id) || mi.spell === id) && !(s.spellcasting && classList(c0.cls).includes(id))) return { dc: s.spellcasting.miDc ?? 8 + s.mods[mi.ability] + s.pb, atk: s.spellcasting.miAttack ?? s.mods[mi.ability] + s.pb, mod: s.mods[mi.ability] }; const inn = c0.cls === 'sorcerer' && (obj(g, c).effects || []).some(e => e.id === 'innate_sorcery') ? 1 : 0; return { dc: s.spellcasting.dc + inn, atk: s.spellcasting.attack, mod: s.mods[s.spellcasting.ability] };
+};
 const _cl = {}; const classList = cls => (_cl[cls] = _cl[cls] || Object.values(SRD.spells).filter(s => s.classes.includes(cls)).map(s => s.id));
 // cast a spell (in or out of combat). targets: combatant objects. Returns {ok, why}
 // Wes, Nov 19 2026 8:04 PM PT: for the rest of the Director of Subversion fight only,
@@ -487,15 +634,24 @@ export function spellModelForCast(g, id) {
   if (rulesV2(g) && id === 'heat_metal') return { ...m, kind: 'heat_metal', save: 'con', dice: '2d8', type: 'fire', upcast: '1d8' };
   return m;
 }
-// True Strike weapon pick: proficient weapons usable at this distance, scored with the spellcasting modifier
-function trueStrikeWeapon(g, c, t, smod) {
+// True Strike weapon pick: proficient weapons usable at this distance, scored with the spellcasting modifier.
+// Orders may ask for melee or ranged; otherwise pick the best weapon that can reach, preferring melee when adjacent.
+function trueStrikeWeapon(g, c, t, smod, pref = {}) {
   const s = sheet(g, c); const d = D(g, c, t); const adjFoe = foesOf(g, c).some(f => conscious(g, f) && D(g, c, f) <= 5);
-  const list = s.attacks.filter(a => a.weapon !== 'unarmed' && (a.melee ? d <= a.reach : d <= (a.range?.[1] || 0) && (!a.ammo || ammoLeft(g, c, a) > 0)))
-    .map(a => { const m0 = s.mods[a.ability] ?? 0; return { ...a, toHit: a.toHit - m0 + smod, dmgBonus: a.dmgBonus - m0 + smod }; });
-  const score = a => a.toHit * 2 + avg(a.dice) + a.dmgBonus - (!a.melee && adjFoe ? 6 : 0) - (!a.melee && a.range && d > a.range[0] ? 6 : 0);
+  let pool = s.attacks.filter(a => a.weapon !== 'unarmed' && (a.melee ? d <= a.reach : d <= (a.range?.[1] || 0) && (!a.ammo || ammoLeft(g, c, a) > 0)));
+  if (pref.ranged) { const ranged = pool.filter(a => !a.melee); if (ranged.length) pool = ranged; }
+  else if (pref.melee) { const melee = pool.filter(a => a.melee); if (melee.length) pool = melee; }
+  const list = pool.map(a => { const m0 = s.mods[a.ability] ?? 0; return { ...a, toHit: a.toHit - m0 + smod, dmgBonus: a.dmgBonus - m0 + smod }; });
+  const score = a => a.toHit * 2 + avg(a.dice) + a.dmgBonus - (!pref.ranged && !a.melee && adjFoe ? 6 : 0) - (!a.melee && a.range && d > a.range[0] ? 6 : 0);
   return list.sort((a, b) => score(b) - score(a))[0] || null;
 }
-const trueStrikeReach = (g, c) => { const ws = sheet(g, c).attacks.filter(a => a.weapon !== 'unarmed'); const m = ws.find(a => a.melee); return m ? m.reach : ws[0]?.range?.[0] || 5; };
+const trueStrikeReach = (g, c, pref = {}) => {
+  const ws = sheet(g, c).attacks.filter(a => a.weapon !== 'unarmed');
+  if (pref.ranged) { const r = ws.filter(a => !a.melee).map(a => a.range?.[0] || 30); if (r.length) return Math.max(...r); }
+  if (pref.melee) { const m = ws.find(a => a.melee); return m ? m.reach : 5; }
+  const reaches = ws.map(a => a.melee ? a.reach : (a.range?.[0] || 30));
+  return reaches.length ? Math.max(...reaches) : 5;
+};
 function heatMetalBurn(g, T, c, t, dice, dc, name) {
   const dmg = g.roll(dice, {}, 'Heat Metal damage').total; t = C(g, t.uid); if (!up(g, t)) return;
   const r = saveRoll(g, t, 'con', dc, name); const metal = isMetalBody(t);
@@ -505,11 +661,51 @@ function heatMetalBurn(g, T, c, t, dice, dc, name) {
   if (r.ok || metal) { addEff(g, t, { id: 'heat_metal', src: c.uid, conc: c.uid, spell: 'heat_metal', dice, dc }); addEff(g, t, { id: 'heat_metal_dis', src: c.uid, rounds: 1 }); }
   else say(g, `${t.name} is no longer touching the hot metal; Heat Metal can't burn ${t.name} again.`);
 }
+function fleeFrom(g, T, t, from) {
+  const dx = Math.sign(t.pos[0] - from.pos[0]) || 1, dy = Math.sign(t.pos[1] - from.pos[1]);
+  let p = [...t.pos]; const steps = Math.max(1, Math.round(speedOf(g, t) / squareFt(g)));
+  for (let i = 0; i < steps; i++) { const n = [p[0] + dx, p[1] + dy]; if (!inMap(g, n[0], n[1], t.size) || occupied(g, t, n[0], n[1]) || terrain(g, n[0], n[1]) === 'wall') break; p = n; }
+  if (p[0] !== t.pos[0] || p[1] !== t.pos[1]) { g.set(['encounter', 'combatants', t.uid, 'pos'], p); say(g, `${t.name} flees from ${from.name} (Dissonant Whispers).`); }
+  else say(g, `${t.name} tries to flee from ${from.name} but has nowhere to go.`);
+}
+function placeZone(g, c, id, m, target, conc, up_, dc, follow = false) {
+  const spec = zoneSpec(id, m, up_); if (!spec || !enc(g)) return;
+  const origin = follow ? [...c.pos] : [...((target && (C(g, target.uid) || target).pos) || c.pos)];
+  addZone(g, { id: `${id}_${c.uid}_${(enc(g).zones || []).length}`, spell: id, caster: c.uid, conc: conc || null, origin, follow: follow ? c.uid : null, radiusFt: spec.radiusFt, shape: spec.shape, color: spec.color, label: spec.label, dc, save: m.save || null, startOfTurn: !!m.startOfTurn, squareFt: squareFt(g) });
+}
+function freeSquareNear(g, c, rangeFt) {
+  const cand = [];
+  for (let y = 0; y < enc(g).map.h; y++) for (let x = 0; x < enc(g).map.w; x++) {
+    if (!inMap(g, x, y, 1) || terrain(g, x, y) === 'wall') continue;
+    if (Object.values(enc(g).combatants).some(o => !isDead(g, o) && o.pos[0] === x && o.pos[1] === y)) continue;
+    const d = D(g, c, { pos: [x, y], size: 1 }); if (d <= rangeFt) cand.push({ x, y, d });
+  }
+  cand.sort((a, b) => a.d - b.d); return cand[0] ? [cand[0].x, cand[0].y] : null;
+}
+function summonSteed(g, c, L, satk) {
+  dismissSteedOf(g, c);
+  const pos = freeSquareNear(g, c, 30); if (!pos) { say(g, `${c.name} finds no free space for the steed.`); return; }
+  const hp = 5 + 10 * L; const uid = `steed_${c.uid}`;
+  const steed = { uid, side: c.side, kind: 'npc', steed: true, master: c.uid, name: `${c.name}'s Otherworldly Steed`, type: 'Celestial', size: 2, ac: 10 + L, maxHp: hp, hp: { cur: hp, temp: 0 }, init: c.init || 0, speed: 60, dexMod: 1, saves: { str: 4, dex: 1, con: 2, int: -2, wis: 1, cha: -1 }, xp: 0, cr: '0', resist: [], immune: [], condImmune: [], vuln: [], attacks: [{ name: 'Otherworldly Slam', melee: true, ranged: false, toHit: satk, dice: `1d8+${L}`, type: 'radiant', extra: null, reach: 5, range: 5 }], multi: 1, conditions: [], effects: [], tactics: {}, reaction: true, pos, level: L };
+  g.set(['encounter', 'combatants', uid], steed);
+  const order = [...enc(g).order]; const ix = order.indexOf(c.uid); order.splice(ix >= 0 ? ix + 1 : order.length, 0, uid); g.set(['encounter', 'order'], order);
+  say(g, `${steed.name} appears (AC ${steed.ac}, ${hp} HP). Mounted combat stays with the rider; the steed fights on its own turn.`);
+}
 
+function rollSorcerousBurst(g, dice, mod, crit) {
+  const parsed = String(dice).match(/^(\d+)d8$/); const n0 = parsed ? +parsed[1] : 1; const n = crit ? n0 * 2 : n0;
+  const cap = Math.max(0, mod || 0); let extra = 0, total = 0; const faces = [];
+  let left = n;
+  while (left > 0) {
+    left--; const f = g.roll('1d8', {}, 'Sorcerous Burst').total; faces.push(f); total += f;
+    if (f === 8 && extra < cap) { extra++; left++; }
+  }
+  return { total, faces, extra };
+}
 export function castSpell(g, T, c, id, L, targets, opt = {}) {
   const sp = SRD.spells[id]; const m = spellModelForCast(g, id); if (!sp) return { ok: false, why: 'unknown spell' };
-  const c0 = ch(g, c); L = sp.level === 0 ? 0 : Math.max(L || sp.level, sp.level);
-  const miFree = sp.level === 1 && c0.choices.magicInitiate?.spell === id && deriveSheet(c0).resources.magic_initiate?.left > 0 && opt.free;
+  const pc = c.kind === 'pc'; const c0 = pc ? ch(g, c) : { level: c.level || 1, cls: null, subclass: null, choices: {} }; L = sp.level === 0 ? 0 : Math.max(L || sp.level, sp.level);
+  const miFree = pc && sp.level === 1 && c0.choices.magicInitiate?.spell === id && deriveSheet(c0).resources.magic_initiate?.left > 0 && opt.free;
   if (opt.freeCast) { /* feature-granted cast without a slot (e.g. Favored Enemy) */ } else
   if (!miFree && !canCastNow(g, c, id, L, opt.reaction)) return { ok: false, why: cannotCastWhy(g, c, id, L, T, opt) };
   // costly material components (SRD: a focus or pouch can't replace a component with a cost)
@@ -519,16 +715,23 @@ export function castSpell(g, T, c, id, L, targets, opt = {}) {
   if (opt.freeCast) {} else if (miFree) g.set(['chars', c.cid, 'resSpent', 'magic_initiate'], (c0.resSpent.magic_initiate || 0) + 1); else if (L > 0) { spendSlot(g, c, L); if (T) T.slotSpell = true; }
   const up_ = Math.max(0, L - sp.level); const { dc, atk: satk, mod: smod } = spellMod(g, c, id);
   say(g, `${c.name} casts ${sp.name}${L > sp.level ? ` at level ${L}` : ''}.`);
+  breakInvisibility(g, c);
   if (sp.concentration && m.kind !== 'smite') { endConcentration(g, c, 'new spell'); g.set([...base(c), 'conc'], { spell: id, rounds: 10 }); }
   const conc = sp.concentration ? c.uid : null;
   const dmgDice = (base_, upd) => { let d = base_; if (m.cantrip || sp.level === 0) d = cantripDice(m, c0.level); if (upd && up_) { const mm = String(upd).match(/(\d+)d(\d+)/); const bb = String(d).match(/^(\d+)d(\d+)(.*)$/); if (mm && bb && mm[2] === bb[2]) d = `${+bb[1] + mm[1] * up_}d${bb[2]}${bb[3]}`; else d = `${d}+${up_ * mm[1]}d${mm[2]}`; } return d; };
-  const evoker = c0.cls === 'wizard' && c0.level >= 3; // Potent Cantrip: half on save success for cantrips
-  const life = c0.cls === 'cleric' && c0.subclass === 'life' && L > 0;
+  const evoker = pc && c0.cls === 'wizard' && c0.level >= 3; // Potent Cantrip: half on save success for cantrips
+  const life = pc && c0.cls === 'cleric' && c0.subclass === 'life' && L > 0;
   switch (m.kind) {
+    case 'burst': {
+      const t = targets[0] && C(g, targets[0].uid); if (!t || !up(g, t)) break;
+      const dtype = (m.chooseType || []).includes(opt.dtype) ? opt.dtype : (m.type || 'fire');
+      const dice = dmgDice(m.dice, m.upcast);
+      const hit = attack(g, T, c, t, { name: sp.name, melee: false, reach: 5, range: [999], toHit: satk, dice, dmgBonus: affinity(g, c, dtype, T), type: dtype, magical: true, ammo: null, properties: [], spell: true, burst: { mod: smod } }, {});
+      void hit; break; }
     case 'attack': {
       const n = (m.rays ? m.rays + (m.raysPerSlot || 0) * up_ : 0) || (m.beamsAt ? Object.entries(m.beamsAt).reduce((a, [l, k]) => (c0.level >= +l ? k : a), 1) : 1);
       let focus = null; const dtype = m.chooseType && m.explode ? (m.chooseType.includes(opt.dtype) ? opt.dtype : m.type) : (opt.dtype || m.type);
-      for (let i = 0; i < n; i++) { const t = targets[i % targets.length]; if (!t || !up(g, C(g, t.uid))) continue; focus = t; attack(g, T, c, t, { name: sp.name, melee: /touch|5 feet/i.test(sp.range || '') , reach: 5, range: [999], toHit: satk, dice: dmgDice(m.dice, m.upcast), dmgBonus: affinity(g, c, dtype, T), explode: m.explode || 0, explodeMax: m.explode ? Math.max(0, smod || 0) : 0, agonizing: id === 'eldritch_blast' && c0.choices.invocations?.includes('agonizing_blast'), type: dtype, magical: true, ammo: null, properties: [], spell: true }, {}); if (m.rider === 'guiding_bolt_adv' && up(g, C(g, t.uid))) addEff(g, C(g, t.uid), { id: 'guiding_bolt_adv', src: c.uid, rounds: 1 }); }
+      for (let i = 0; i < n; i++) { const t = targets[i % targets.length]; if (!t || !up(g, C(g, t.uid))) continue; focus = t; attack(g, T, c, t, { name: sp.name, melee: /touch|5 feet/i.test(sp.range || '') , reach: 5, range: [999], toHit: satk, dice: dmgDice(m.dice, m.upcast), dmgBonus: affinity(g, c, dtype, T), explode: m.explode || 0, explodeMax: m.explode ? Math.max(0, smod || 0) : 0, agonizing: id === 'eldritch_blast' && c0.choices.invocations?.includes('agonizing_blast'), type: dtype, magical: true, ammo: null, properties: [], spell: true }, {}); if (m.rider === 'guiding_bolt_adv' && up(g, C(g, t.uid))) addEff(g, C(g, t.uid), { id: 'guiding_bolt_adv', src: c.uid, rounds: 1 }); if (m.rider === 'starry_wisp' && up(g, C(g, t.uid))) { addEff(g, C(g, t.uid), { id: 'starry_wisp', src: c.uid, rounds: 2 }); say(g, `${C(g, t.uid).name} can't benefit from Invisible (Starry Wisp).`); } }
       if (spellThenOn(g) && m.then && focus) {
         const th = m.then;
         applySaveBurst(g, T, { center: focus, radius: th.radius ?? 5, save: th.save, dc, dice: dmgDice(th.dice, th.upcast), type: th.type, half: !!th.half, why: `${sp.name} burst`, evoker, cantrip: !!(m.cantrip || sp.level === 0) });
@@ -543,8 +746,8 @@ export function castSpell(g, T, c, id, L, targets, opt = {}) {
           applyDamage(g, T, t, g.roll(m.dice, {}, 'dart').total, m.type, { magical: true }); }
         break; }
       for (let i = 0; i < n; i++) { const t = targets[i % targets.length]; if (t && up(g, C(g, t.uid))) applyDamage(g, T, t, g.roll(m.dice, {}, 'dart').total, m.type, { magical: true }); } break; }
-    case 'true_strike': { const t = targets[0] && C(g, targets[0].uid); if (!t || !up(g, t) || !c.side) { say(g, `${c.name} has no target for True Strike.`); break; }
-      const w = trueStrikeWeapon(g, c, t, smod); if (!w) { say(g, `${c.name} has no weapon that can reach ${t.name} for True Strike.`); failOrder(g, `${c.name}: True Strike needs a weapon in reach`); break; }
+    case 'true_strike': { let t = targets[0] && C(g, targets[0].uid); if (t && t.uid === c.uid) t = pickTarget(g, c, 'nearest'); if (!t || !up(g, t) || !c.side || t.uid === c.uid) { say(g, `${c.name} has no target for True Strike.`); break; }
+      const w = trueStrikeWeapon(g, c, t, smod, T?.trueStrike || opt); if (!w) { say(g, `${c.name} has no weapon that can reach ${t.name} for True Strike.`); failOrder(g, `${c.name}: True Strike needs a weapon in reach`); break; }
       const resists = t.kind === 'npc' && ([...(t.resist || []), ...(t.immune || [])].includes('radiant')); const lvl = c0.level; const bonus = lvl >= 17 ? '3d6' : lvl >= 11 ? '2d6' : lvl >= 5 ? '1d6' : null;
       attack(g, T, c, t, { ...w, name: `${w.name}, True Strike`, type: resists ? w.type : 'radiant', magical: true, trueStrike: bonus }, {}); break; }
     case 'heat_metal': { const t = targets[0] && C(g, targets[0].uid); if (!t || !up(g, t)) break; heatMetalBurn(g, T, c, t, dmgDice(m.dice, m.upcast), dc, sp.name); break; }
@@ -552,31 +755,50 @@ export function castSpell(g, T, c, id, L, targets, opt = {}) {
       const d = dmgDice(m.dice, m.upcast); const dmg = g.roll(d, {}, sp.name + ' damage').total + affinity(g, c, m.type, T);
       for (const t of targets) { const tt = C(g, t.uid); if (!up(g, tt)) continue; const r = saveRoll(g, tt, m.save, dc, sp.name); let v = r.ok ? (m.half || (evoker && sp.level === 0) ? Math.floor(dmg / 2) : 0) : dmg;
         if (m.save === 'dex' && tt.kind === 'pc' && ((ch(g, tt).cls === 'rogue' && ch(g, tt).level >= 7) || (ch(g, tt).cls === 'monk' && ch(g, tt).level >= 7)) && m.half && conscious(g, tt)) v = r.ok ? 0 : Math.floor(dmg / 2); const fs = failedSave(g, v, r, dc); v = fs.v; say(g, `${tt.name} ${r.ok ? 'saves' : 'fails'} (${r.total} vs DC ${dc}): ${v} ${m.type}.${fs.tag}`); if (v) applyDamage(g, T, tt, v, m.type, { magical: true });
-        if (!r.ok && id === 'vicious_mockery' && foeFixOn(g) && up(g, C(g, tt.uid))) { addEff(g, C(g, tt.uid), { id: 'mockery', src: c.uid, rounds: 1 }); say(g, `${tt.name} has Disadvantage on its next attack roll (Vicious Mockery).`); } }
+        if (!r.ok && id === 'vicious_mockery' && foeFixOn(g) && up(g, C(g, tt.uid))) { addEff(g, C(g, tt.uid), { id: 'mockery', src: c.uid, rounds: 1 }); say(g, `${tt.name} has Disadvantage on its next attack roll (Vicious Mockery).`); }
+        if (!r.ok && m.rider === 'mind_spike' && conc && up(g, C(g, tt.uid))) { addEff(g, C(g, tt.uid), { id: 'mind_spike', src: c.uid, conc, spell: id }); say(g, `${c.name} knows ${tt.name}'s location (Mind Spike).`); }
+        if (!r.ok && m.rider === 'dissonant_whispers' && up(g, C(g, tt.uid)) && C(g, tt.uid).reaction !== false) { g.set(['encounter', 'combatants', tt.uid, 'reaction'], false); fleeFrom(g, T, C(g, tt.uid), c); } }
       break; }
     case 'heal': { for (const t of targets) { const amt = g.roll(dmgDice(m.dice, m.upcast), {}, sp.name).total + (m.addMod ? smod : 0) + (life ? 2 + L : 0); heal(g, t, amt, sp.name + (life ? ' + Disciple of Life' : '')); } break; }
     case 'buff': {
-      for (const t of targets.slice(0, (m.targets || 1) + (m.targetsPerSlot || 0) * up_)) {
+      const list = (m.self ? [c] : targets).slice(0, (m.targets || 1) + (m.targetsPerSlot || 0) * up_);
+      for (let t of list) {
+        t = t && C(g, t.uid); if (!t) continue;
+        if (m.notSelf && t.uid === c.uid) { say(g, `${sp.name} needs another creature.`); continue; }
+        if (m.effect === 'enlarge' && t.side !== c.side) { const r = saveRoll(g, t, m.unwillingSave || 'con', dc, sp.name); if (r.ok) { say(g, `${t.name} resists Enlarge/Reduce (${r.total} vs DC ${dc}).`); continue; } }
         const e = { id: m.effect, src: c.uid, conc, rounds: m.rounds || 10, spell: id };
         if (m.effect === 'hunters_mark' || m.effect === 'hex') { e.target = opt.markTarget?.uid; addEff(g, c, e); break; }
         if (m.effect === 'aid') { e.maxHp = 5 * (1 + up_); addEff(g, t, e); heal(g, t, e.maxHp, 'Aid'); continue; }
         if (m.effect === 'heroism') e.temp = smod;
         if (m.effect === 'false_life') { const tmp = g.roll(m.temp, {}, 'False Life').total + 5 * up_; g.set([...base(t), 'hp', 'temp'], Math.max(obj(g, t).hp.temp || 0, tmp)); continue; }
+        if (m.effect === 'enhance_ability') e.ability = opt.ability || m.ability || 'str';
+        if (m.effect === 'enlarge') e.id = (opt.mode === 'reduce' ? 'reduce' : 'enlarge');
+        if (m.effect === 'warding_bond') {
+          for (const x of Object.values(enc(g).combatants)) { if (effects(g, x).some(ef => ef.id === 'warding_bond' && (ef.src === c.uid || x.uid === t.uid || ef.src === t.uid))) endWardingBond(g, x, 'the spell was cast again'); }
+          e.partner = c.uid; addEff(g, t, e); addEff(g, c, { id: 'warding_bond_caster', src: c.uid, partner: t.uid, rounds: m.rounds || 4800, spell: id });
+          say(g, `${t.name} is bonded to ${c.name}: +1 AC and saves, Resistance to all damage.`); continue;
+        }
+        if (m.effect === 'invisibility') { addEff(g, t, e); addCond(g, t, { id: 'invisible', src: c.uid, conc, spell: id }); say(g, `${t.name} is Invisible.`); continue; }
         addEff(g, t, e);
+        if (m.effect === 'longstrider') say(g, `${t.name}'s Speed increases by 10 feet (Longstrider).`);
       }
       break; }
     case 'debuff': {
       const n = (m.targets || 1) + (m.targetsPerSlot || 0) * up_;
       for (const t of targets.slice(0, n)) { const tt = C(g, t.uid); if (!up(g, tt)) continue;
         if (m.condition === 'paralyzed' && tt.type && tt.type !== 'Humanoid' && id === 'hold_person') { say(g, `${tt.name} is not a Humanoid: Hold Person has no effect.`); continue; }
+        if (m.beastsOnly && tt.type && tt.type !== 'Beast') { say(g, `${tt.name} is not a Beast: Animal Friendship has no effect.`); continue; }
         const r = saveRoll(g, tt, m.save, dc, sp.name);
         if (r.ok) { say(g, `${tt.name} resists ${sp.name} (${r.total} vs DC ${dc}).`); continue; }
         if (m.condition) { if (addCond(g, tt, { id: m.condition, src: c.uid, conc, save: m.repeatSave ? m.save : null, dc, spell: id })) say(g, `${tt.name} is ${m.condition} (${sp.name}).`); }
         if (m.effect) addEff(g, tt, { id: m.effect, src: c.uid, conc, rounds: 10, spell: id });
       }
+      if (m.zone) placeZone(g, c, id, m, targets[0], conc, up_, dc);
       break; }
     case 'summon_attack': { addEff(g, c, { id: 'spiritual_weapon', src: c.uid, conc, rounds: 10, dice: dmgDice(m.dice, m.upcast), type: m.type }); const t = targets[0]; if (t) attack(g, T, c, t, { name: 'Spiritual Weapon', melee: true, reach: 999, toHit: satk, dice: dmgDice(m.dice, m.upcast), dmgBonus: smod, type: m.type, magical: true, properties: [], spell: true }); break; }
-    case 'aura': addEff(g, c, { id: 'aura', src: c.uid, conc, rounds: 100, save: m.save, dice: dmgDice(m.dice, m.upcast), type: m.type, dc, radius: 15 }); break;
+    case 'aura': addEff(g, c, { id: 'aura', src: c.uid, conc, rounds: 100, save: m.save, dice: dmgDice(m.dice, m.upcast), type: m.type, dc, radius: 15 }); placeZone(g, c, id, m, c, conc, up_, dc, true); break;
+    case 'zone': placeZone(g, c, id, m, targets[0] || c, conc, up_, dc); say(g, `${sp.name} fills a ${zoneSpec(id, m, up_)?.radiusFt || 20}-foot area.`); break;
+    case 'summon': summonSteed(g, c, L, satk); break;
     case 'cure': for (const t of targets) for (const x of m.removes) remCond(g, t, x); break;
     default: say(g, `(${sp.name}: GM adjudicates the effect.)`);
   }
@@ -584,13 +806,19 @@ export function castSpell(g, T, c, id, L, targets, opt = {}) {
 }
 
 // ---------- encounter lifecycle
-export function startEncounter(g, { name, map = { w: 16, h: 12, terrain: {} }, party, foes, script = [], location = null }) {
+export function startEncounter(g, { name, map = { w: 16, h: 12, terrain: {} }, party, foes, script = [], location = null, hazards = [], telegraphs = null, telegraph = null, isBoss = false, kind = null } = {}) {
   return g.event('battle_start', { name }, () => {
     const cmb = {};
     for (const p of party) { const c0 = g.state.chars[p.cid]; cmb[p.cid] = { uid: p.cid, cid: p.cid, kind: 'pc', side: 'party', name: c0.name, pos: p.pos, size: 1, reaction: true }; }
     const v2 = (g.state.meta?.night || 0) >= RULES_V2_NIGHT; const v3 = marginDamageOn(g); const fx = foeFixOn(g); const tpl = f => (v2 ? flattenFoe(monsterTemplate(f.monster, { name: f.name || null }, { fixed: fx }), f, v3, fx) : monsterTemplate(f.monster, { name: f.name || null }));
-    foes.forEach((f, i) => { const uid = f.uid || `f${i + 1}`; cmb[uid] = { uid, side: 'foe', ...tpl(f), name: f.name || `${monsterTemplate(f.monster).name} ${i + 1}`, pos: f.pos, boss: !!f.boss, tactics: f.tactics || {}, reaction: true, ...(f.defeatText ? { defeatText: f.defeatText } : {}) }; });
-    g.set(['encounter'], { name, location, map, round: 1, turn: 0, order: [], combatants: cmb, status: 'active', stop: null, batch: null, script, ammoSpent: {}, startedNight: g.state.meta.night, pause: null, xpAwarded: false });
+    foes.forEach((f, i) => { const uid = f.uid || `f${i + 1}`; cmb[uid] = { uid, side: 'foe', ...tpl(f), name: f.name || `${monsterTemplate(f.monster).name} ${i + 1}`, pos: f.pos, boss: !!f.boss, tactics: f.tactics || {}, reaction: true, ...(f.sentient != null ? { sentient: !!f.sentient } : {}), ...(f.canSurrender != null ? { canSurrender: !!f.canSurrender } : {}), ...(f.defeatText ? { defeatText: f.defeatText } : {}), ...(f.spells ? { spells: f.spells, spellDc: f.spellDc ?? 12, spellAttack: f.spellAttack ?? 4, spellMod: f.spellMod ?? 2, slots: f.slots || [2], slotsSpent: [], level: f.level || 1 } : {}) }; });
+    const hz = normalizeHazards(hazards);
+    const tg = normalizeTelegraphs(telegraphs, telegraph).map(t => {
+      const src = t.bossUid ? cmb[t.bossUid] : Object.values(cmb).find(c => c.boss);
+      return { ...t, bossUid: t.bossUid || src?.uid || null, sourceName: t.sourceName || src?.name || null, sourcePos: t.sourcePos || (src?.pos ? [...src.pos] : null) };
+    });
+    const bossFight = !!(isBoss || kind === 'boss' || foes.some(f => f.boss));
+    g.set(['encounter'], { name, location, map, round: 1, turn: 0, order: [], combatants: cmb, status: 'active', stop: null, batch: null, script, ammoSpent: {}, startedNight: g.state.meta.night, pause: null, xpAwarded: false, zones: [], hazards: hz, telegraphs: tg, isBoss: bossFight, kind: kind || null, roundDamage: {}, mopUp: null });
     // initiative
     const rolls = [];
     for (const c of Object.values(cmb)) {
@@ -623,6 +851,8 @@ export function resolveBattle(g, orders = {}, { maxRounds = 1, cutoffAfterTurns 
     if (turns >= cutoffAfterTurns) { pauseAtCutoff(g); return { stop: { reason: 'cutoff' }, paused: true }; }
     const uid = e.order[e.turn]; g.triggers = []; takeTurn(g, uid, orders); turns++;
     e = enc(g); const end = checkEnd(g); if (end) return end;
+    if (enc(g).telegraphs?.length) g.event('telegraph_refresh', {}, () => refreshTelegraphs(g));
+    if (enc(g).turn === 0) { const mop = tryMopUp(g); if (mop) return mop; }
     const note = g.triggers.filter(t => notices.includes(t.id)), stops = g.triggers.filter(t => !notices.includes(t.id) && t.id !== 'order_failed');
     if (note.length) g.event('battle_notice', { notices: note }, () => { const e2 = enc(g); g.set(['encounter', 'notices'], [...(e2.notices || []), ...note.map(t => ({ ...t, text: STOP[t.id], round: e2.round }))]); for (const t of note) say(g, `Notice: ${STOP[t.id]}${t.detail ? ' — ' + t.detail : ''}. Orders keep running.`); });
     // Mid-round resume + reinforcements: do not skip unused thisRound orders. new_enemy
@@ -656,6 +886,7 @@ function finish(g, outcome) {
     if (outcome === 'victory') {
       const base = side(g, 'foe').reduce((a, f) => a + (f.xp || 0), 0); const boost = battleXpBoostOn(g); const xp = boost ? Math.floor(base * BATTLE_XP_BOOST) : base; const party = g.state.party.order.length ? g.state.party.order : side(g, 'party').map(p => p.cid); const each = Math.floor(xp / party.length);
       for (const cid of party) g.set(['chars', cid, 'xp'], g.state.chars[cid].xp + each); g.set(['encounter', 'xpAwarded'], each); say(g, `Victory: ${xp} XP, ${each} each${boost ? ` (${base} XP plus the guild\u2019s 50% battle bonus)` : ''}.`);
+      if (enc(g).mopUp?.summary) say(g, enc(g).mopUp.summary);
     }
     for (const p of side(g, 'party')) { remEff(g, p, x => ['dodge', 'reckless', 'sap', 'slow', 'vex', 'help', 'shield_spell', 'guiding_bolt_adv'].includes(x.id)); }
   });
@@ -683,6 +914,150 @@ export function tendFallen(g) {
 }
 export function endEncounter(g) { return g.event('battle_clear', {}, () => g.set(['encounter'], null)); }
 
+function snapshotForMopUp(g) {
+  const e = enc(g); if (!e) return null;
+  const combatants = {};
+  for (const c of Object.values(e.combatants)) {
+    combatants[c.uid] = {
+      ...c,
+      hp: hpOf(g, c),
+      maxHp: maxHp(g, c),
+      max: maxHp(g, c),
+    };
+  }
+  return { ...e, combatants, isBoss: !!e.isBoss, kind: e.kind };
+}
+function tryMopUp(g) {
+  const e = enc(g); if (!e || e.status !== 'active' || e.mopUp) return null;
+  const plan = evaluateMopUp(snapshotForMopUp(g), { damageBy: e.roundDamage || {} });
+  if (!plan) return null;
+  g.event('mop_up', { type: 'mopUp', mopUp: plan }, () => {
+    const foe = C(g, plan.foeUid);
+    if (foe) {
+      g.set(['encounter', 'combatants', foe.uid, 'hp', 'cur'], 0);
+      if (plan.mode === 'comedic_surrender') g.set(['encounter', 'combatants', foe.uid, 'surrendered'], true);
+    }
+    g.set(['encounter', 'mopUp'], plan);
+    say(g, plan.summary);
+  });
+  return finish(g, 'victory');
+}
+function clearBossTelegraphs(g, bossUid, why) {
+  const list = enc(g)?.telegraphs; if (!list?.length) return;
+  let changed = false;
+  const next = list.map(t => {
+    if (t.cleared || t.fired) return t;
+    if (bossUid && t.bossUid && t.bossUid !== bossUid) return t;
+    changed = true;
+    return { ...t, cleared: true, clearWhy: why };
+  });
+  if (changed) g.set(['encounter', 'telegraphs'], next);
+}
+function refreshTelegraphs(g) {
+  const e = enc(g); if (!e?.telegraphs?.length) return;
+  const next = e.telegraphs.map(t => telegraphStillActive(t, e.combatants) ? t : { ...t, cleared: true, clearWhy: t.clearWhy || 'source interrupted' });
+  if (JSON.stringify(next) !== JSON.stringify(e.telegraphs)) g.set(['encounter', 'telegraphs'], next);
+}
+function fireTelegraphsFor(g, T, boss) {
+  const e = enc(g); if (!e?.telegraphs?.length || !boss) return;
+  const live = e.telegraphs.filter(t => !t.cleared && !t.fired && (!t.bossUid || t.bossUid === boss.uid) && (t.round == null || t.round === e.round));
+  if (!live.length) return;
+  for (const t of live) {
+    say(g, `${t.sourceName || boss.name} unleashes ${t.name}!`);
+    const hint = t.damageHint;
+    for (const p of side(g, 'party')) {
+      if (!up(g, p)) continue;
+      const onTile = (t.tiles || []).some(([x, y]) => p.pos[0] === x && p.pos[1] === y);
+      if (!onTile) continue;
+      const orderedDodge = (T.orders || enc(g).batch?.orders || {})[p.cid]?.thisRound?.action?.do === 'dodge';
+      if (hasEff(g, p, 'dodge') || orderedDodge) { say(g, `${p.name} Dodges clear of ${t.name}.`); continue; }
+      if (hint) {
+        const dmg = typeof hint === 'number' ? hint : g.roll(String(hint), {}, t.name).total;
+        if (t.save) { const r = saveRoll(g, p, t.save.ability || t.save.save || 'dex', t.save.dc || 12, t.name); applyDamage(g, T, p, r.ok ? Math.floor(dmg / 2) : dmg, t.save.type || 'bludgeoning', { by: boss }); say(g, `${p.name} ${r.ok ? 'half-saves' : 'is caught'} (${r.total} vs DC ${t.save.dc || 12}) for ${t.name}.`); }
+        else { applyDamage(g, T, p, dmg, 'bludgeoning', { by: boss }); say(g, `${p.name} is caught in ${t.name} for ${dmg} damage.`); }
+      } else say(g, `${p.name} is standing in ${t.name}.`);
+    }
+  }
+  g.set(['encounter', 'telegraphs'], e.telegraphs.map(t => live.some(x => x.id === t.id) ? { ...t, fired: true, cleared: true } : t));
+}
+function hazardTargets(g, c, hz, act) {
+  const mode = act?.target || hz.target || 'nearest';
+  const foes = foesOf(g, c).filter(f => up(g, f));
+  if (mode === 'aoe' || hz.effect?.kind === 'aoe' || (hz.radiusFt || hz.effect?.radiusFt)) {
+    const cells = hazardAoeCells(hz, squareFt(g), enc(g).map);
+    return Object.values(enc(g).combatants).filter(x => up(g, x) && cells.some(([x0, y0]) => x.pos[0] === x0 && x.pos[1] === y0));
+  }
+  if (mode === 'adjacent') return foes.filter(f => chebyshev(f.pos, hz.pos) <= 1);
+  if (typeof mode === 'string' && enc(g).combatants[mode] && up(g, C(g, mode))) return [C(g, mode)];
+  return foes.sort((a, b) => chebyshev(a.pos, hz.pos) - chebyshev(b.pos, hz.pos) || hpOf(g, a) - hpOf(g, b)).slice(0, 1);
+}
+function applyHazardEffect(g, T, c, hz, targets) {
+  const fx = hz.effect || {};
+  const kind = fx.kind || (fx.dice || fx.damage ? 'damage' : fx.condition ? 'status' : fx.terrain ? 'terrain' : fx.zone ? 'zone' : fx.push ? 'push' : 'damage');
+  if (fx.flag) g.set(['story', 'flags', fx.flag], true);
+  if (kind === 'terrain' || fx.terrain) {
+    const terrain = { ...(enc(g).map.terrain || {}) };
+    const tiles = fx.tiles || [hz.pos];
+    for (const [x, y] of tiles) terrain[`${x},${y}`] = fx.terrain || 'difficult';
+    g.set(['encounter', 'map'], { ...enc(g).map, terrain });
+    say(g, `${hz.label}: the ground changes (${fx.terrain || 'difficult'}).`);
+  }
+  if (kind === 'zone' || fx.zone) {
+    const z = fx.zone || {};
+    addZone(g, { id: `hazard_${hz.id}`, spell: z.spell || hz.id, caster: c.uid, origin: [...hz.pos], radiusFt: z.radiusFt || hz.radiusFt || 10, shape: z.shape || 'sphere', color: z.color || '#c45c26', label: z.label || hz.label, dc: z.dc || null, save: z.save || null, startOfTurn: !!z.startOfTurn, squareFt: squareFt(g) });
+    say(g, `${hz.label} leaves a lingering zone.`);
+  }
+  if (kind === 'push' || fx.push) {
+    for (const t of targets) {
+      const dx = Math.sign(t.pos[0] - hz.pos[0]) || Math.sign(t.pos[0] - c.pos[0]) || 1;
+      const dy = Math.sign(t.pos[1] - hz.pos[1]) || 0;
+      const n = [t.pos[0] + dx, t.pos[1] + dy];
+      if (inMap(g, n[0], n[1], t.size || 1) && terrain(g, n[0], n[1]) !== 'wall' && !occupied(g, t, n[0], n[1])) {
+        g.set(['encounter', 'combatants', t.uid, 'pos'], n);
+        say(g, `${t.name} is shoved to ${n}.`);
+        if (t.boss) refreshTelegraphs(g);
+      } else say(g, `${t.name} holds ground against ${hz.label}.`);
+    }
+  }
+  if (fx.condition || kind === 'status') {
+    for (const t of targets) { addCond(g, t, { id: fx.condition || 'prone', src: c.uid }); say(g, `${t.name} is ${fx.condition || 'prone'} from ${hz.label}.`); }
+  }
+  if (fx.dice || fx.damage || kind === 'damage') {
+    const dtype = fx.type || 'fire';
+    for (const t of targets) {
+      let dmg = typeof fx.damage === 'number' ? fx.damage : (fx.dice ? g.roll(fx.dice, {}, hz.label).total : 0);
+      if (!dmg) continue;
+      if (fx.save) { const r = saveRoll(g, t, fx.save.ability || fx.save.save || 'dex', fx.save.dc || 12, hz.label); if (r.ok) dmg = fx.save.half === false ? 0 : Math.floor(dmg / 2); }
+      applyDamage(g, T, t, dmg, dtype, { by: c });
+      say(g, `${t.name} takes ${dmg} ${dtype} from ${hz.label}.`);
+    }
+  }
+}
+function useHazard(g, T, c, act) {
+  const list = enc(g).hazards || [];
+  const idx = list.findIndex(h => h.id === act.hazardId);
+  const hz = idx >= 0 ? list[idx] : null;
+  if (!hz) { failOrder(g, `${c.name}: unknown hazard ${act.hazardId}`, { line: `${c.name} can't find that terrain feature.` }); return; }
+  if (hz.used) { failOrder(g, `${c.name}: ${hz.label} already used`, { line: `${c.name} finds ${hz.label} already spent.` }); return; }
+  c = C(g, c.uid);
+  if (!hazardInRange(c.pos, hz)) { failOrder(g, `${c.name}: ${hz.label} out of range`, { line: `${c.name} can't reach ${hz.label} from here.` }); return; }
+  const next = list.map((h, i) => i === idx ? { ...h, used: true } : h);
+  g.set(['encounter', 'hazards'], next);
+  let ok = true, check = null;
+  if (hz.check) {
+    const s = sheet(g, c); const skill = hz.check.skill || 'athletics';
+    const sk = s.skills[skill] || { v: s.mods[skill] || 0 };
+    const r = d20Test(g, c, 'check', { why: `${skill} vs DC ${hz.check.dc} (${hz.label})` });
+    const total = r.nat + sk.v + r.bonus; ok = total >= hz.check.dc;
+    check = { skill, dc: hz.check.dc, nat: r.nat, total, ok };
+    say(g, `${c.name} tries ${hz.label} (${skill} ${total} vs DC ${hz.check.dc}): ${ok ? 'success' : 'failure'}.`);
+  } else say(g, `${c.name} uses ${hz.label}.`);
+  const targets = ok ? hazardTargets(g, c, hz, act) : [];
+  if (ok) applyHazardEffect(g, T, c, hz, targets);
+  g.note(`hazard:${hz.id}`);
+  T.hazardLog = { type: 'hazard', hazardId: hz.id, label: hz.label, ok, check, targets: targets.map(t => t.uid) };
+}
+
 // ---------- a single turn
 export function takeTurn(g, uid, orders) {
   const e = enc(g); let c = C(g, uid);
@@ -697,6 +1072,8 @@ export function takeTurn(g, uid, orders) {
       if (s.add) { say(g, `Round ${e.round}: ${s.text || 'new enemies arrive'}!`); trig(g, 'new_enemy', s.text || 'reinforcements'); }
     }
     c = C(g, uid);
+    if (e.turn === 0) g.set(['encounter', 'roundDamage'], {});
+    refreshTelegraphs(g);
     if (!isDead(g, c)) {
       g.set(['encounter', 'combatants', uid, 'reaction'], true);
       tickEffects(g, c);
@@ -709,17 +1086,26 @@ export function takeTurn(g, uid, orders) {
       // Spirit-guardians style auras hurt enemies starting their turn inside
       for (const f of foesOf(g, c)) for (const a of effects(g, f).filter(x => x.id === 'aura')) if (up(g, f) && D(g, f, c) <= a.radius && up(g, c)) { const r = saveRoll(g, c, a.save, a.dc, 'aura'); const dmg = g.roll(a.dice, {}, 'aura').total; const fs = failedSave(g, r.ok ? Math.floor(dmg / 2) : dmg, r, a.dc); applyDamage(g, T, c, fs.v, a.type, { magical: true }); if (fs.tag) say(g, `${c.name} fails the aura save (${r.total} vs DC ${a.dc}).${fs.tag}`); }
       c = C(g, uid);
+      checkWardingBonds(g);
+      applyStartOfTurnZones(g, T, c);
+      c = C(g, uid);
       if (c.kind === 'pc') { const c0 = ch(g, c); const hero = effects(g, c).find(x => x.id === 'heroism'); if (hero && up(g, c)) g.set(['chars', c.cid, 'hp', 'temp'], Math.max(c0.hp.temp, hero.temp)); }
       if (c.kind === 'pc' && hpOf(g, c) === 0) deathSave(g, c);
-      else if (conscious(g, c)) { if (c.kind === 'pc') pcTurn(g, T, c, orders[c.cid] || {}); else npcTurn(g, T, c); }
+      else if (hasEff(g, c, 'stinking_cloud')) {
+        say(g, `${c.name} retches in the Stinking Cloud and can't take an action or a Bonus Action.`);
+        // SRD 5.2.1: Poisoned, no Action or Bonus Action — movement is still allowed so they can leave the cloud.
+        if (conscious(g, c)) { T.noAction = true; if (c.kind === 'pc') pcTurn(g, T, c, orders[c.cid] || {}); else npcTurn(g, T, c); }
+      }
+      else if (conscious(g, c)) { if (c.kind === 'pc') pcTurn(g, T, c, orders[c.cid] || {}); else { if (c.boss) fireTelegraphsFor(g, T, C(g, c.uid)); npcTurn(g, T, C(g, c.uid)); } }
       else say(g, `${c.name} can't act (${conds(g, c).map(x => x.id).join(', ')}).`);
+      c = C(g, uid); remEff(g, c, e => e.id === 'stinking_cloud'); if (hasCond(g, c, 'poisoned') && conds(g, c).some(x => x.id === 'poisoned' && x.spell === 'stinking_cloud')) remCond(g, c, 'poisoned');
       // end-of-turn repeat saves
       c = C(g, uid); for (const x of conds(g, c).filter(x => x.save)) { if (!up(g, c)) break; const r = saveRoll(g, c, x.save, x.dc, SRD.spells[x.spell]?.name || x.id); if (r.ok) { remCond(g, c, x.id); say(g, `${c.name} shakes off ${x.id}.`); } }
     }
     // advance pointer
     const e2 = enc(g); let t = e2.turn + 1, r = e2.round; if (t >= e2.order.length) { t = 0; r++; }
     g.set(['encounter', 'turn'], t); g.set(['encounter', 'round'], r);
-    const extra = { triggers: g.triggers, ...(T.writeInCheck ? { writeInCheck: T.writeInCheck } : {}) };
+    const extra = { triggers: g.triggers, ...(T.writeInCheck ? { writeInCheck: T.writeInCheck } : {}), ...(T.hazardLog ? { hazard: T.hazardLog, type: 'hazard' } : {}) };
     g._T = null; return g.end(extra);
   } catch (err) { g._T = null; g.abort(); throw err; }
 }
@@ -731,6 +1117,7 @@ function tickEffects(g, c) {
     if (changed) setEffects(g, x, k); }
   const o = obj(g, c); if (o.conc) { const r = (o.conc.rounds ?? 10) - 1; if (r <= 0) endConcentration(g, c, 'expired'); else g.set([...base(c), 'conc', 'rounds'], r); }
   remCond(g, c, 'shield_spell'); remEff(g, c, x => x.id === 'shield_spell');
+  checkWardingBonds(g);
   for (const x of all) if (conds(g, x).some(k => k.untilSrcTurn && k.src === c.uid)) setConds(g, x, conds(g, x).filter(k => !(k.untilSrcTurn && k.src === c.uid)));
 }
 
@@ -796,22 +1183,39 @@ function pcTurn(g, T, c, o) {
   const plan = planFor(g, T, c, o); const s = sheet(g, c); const c0 = ch(g, c);
   say(g, `${c.name} (${plan.src}): ${describe(plan, g)}`);
   let budget = speedOf(g, c); const act = plan.action || { do: 'attack', target: 'nearest' };
-  if (act.do === 'dash') budget *= 2; if (act.do === 'disengage') T.disengaged = true;
+  if (!T.noAction) { if (act.do === 'dash') budget *= 2; if (act.do === 'disengage') T.disengaged = true; }
   // bonus actions first when they set up the attack
-  if (rulesV2(g) && longCastTurn(g, T, c, plan)) return;
-  if (plan.bonus) bonusAction(g, T, c, plan.bonus);
-  if (rulesV2(g)) keepConcentration(g, T, c, plan, o);
+  if (!T.noAction && rulesV2(g) && longCastTurn(g, T, c, plan)) return;
+  if (!T.noAction && plan.bonus) bonusAction(g, T, c, plan.bonus);
+  if (!T.noAction && rulesV2(g)) keepConcentration(g, T, c, plan, o);
   if (o.actionSurge && s.resources.action_surge?.left > 0) { /* applied after main action */ }
   // decide target + position
   let target = null, want = 5;
-  if (act.do === 'attack') { target = pickTarget(g, c, act.target); if (target) { const o = attackOptions(g, c); T.mode = act.melee ? 'melee' : (act.ranged || act.rangedOnly || (o.ranged && (!o.melee || o.ranged.ev >= o.melee.ev))) ? 'ranged' : 'melee'; if (T.mode === 'ranged' && !o.ranged) T.mode = 'melee';
-      want = T.mode === 'ranged' ? Math.min(o.ranged.range, 60) : o.melee ? o.melee.reach : 5; if (act.rangedOnly && T.mode !== 'ranged') target = D(g, c, target) <= 5 ? target : null; } }
-  if (act.do === 'cast') { const sp = SRD.spells[act.spell]; const mdl = sp && spellModel(act.spell); const ally = ['heal', 'buff', 'cure'].includes(mdl?.kind); target = ally ? pickAlly(g, c, act.target) : pickTarget(g, c, act.target); const rng = parseInt(sp?.range) || (/touch/i.test(sp?.range || '') ? 5 : /self/i.test(sp?.range || '') ? 15 : 60); want = Math.min(rng, ally ? rng : 60); if (rulesV2(g) && act.spell === 'true_strike') want = trueStrikeReach(g, c); }
+  if (act.do === 'attack') {
+    const named = namedFoe(g, c, act.target);
+    if (named && !up(g, named) && (o.fallbackOnKill === 'nearest' || o.fallbackOnKill == null)) {
+      target = pickTarget(g, c, 'nearest');
+      if (o.fallbackOnKill === 'nearest' && target) say(g, `${c.name}'s target is down; fallback: nearest hostile ${target.name}.`);
+    } else target = pickTarget(g, c, act.target);
+    if (target) {
+      const chosen = act.weapon ? findOrderedWeapon(g, c, act.weapon) : null;
+      const opts = attackOptions(g, c);
+      if (chosen) { T.mode = (!chosen.melee || (thrownWeapon(chosen) && D(g, c, target) > (chosen.reach || 5))) ? 'ranged' : 'melee'; want = T.mode === 'ranged' ? Math.min(chosen.melee ? weaponThrowRange(chosen) : (chosen.range?.[0] || 30), 60) : (chosen.reach || 5); }
+      else { T.mode = act.melee ? 'melee' : (act.ranged || act.rangedOnly || (opts.ranged && (!opts.melee || opts.ranged.ev >= opts.melee.ev))) ? 'ranged' : 'melee'; if (T.mode === 'ranged' && !opts.ranged) T.mode = 'melee';
+        want = T.mode === 'ranged' ? Math.min(opts.ranged.range, 60) : opts.melee ? opts.melee.reach : 5; if (act.rangedOnly && T.mode !== 'ranged') target = D(g, c, target) <= 5 ? target : null; }
+    }
+  }
+  if (act.do === 'cast') { const sp = SRD.spells[act.spell]; const mdl = sp && spellModelForCast(g, act.spell); const tg = spellTargeting(act.spell); const ally = tg.side === 'ally' || ['heal', 'buff', 'cure'].includes(mdl?.kind); target = tg.side === 'self' || mdl?.kind === 'summon' ? c : ally ? pickAlly(g, c, tg.notSelf && (act.target === 'self' || !act.target) ? 'ally_lowest' : act.target) : pickTarget(g, c, act.target === 'self' ? 'nearest' : act.target); if (tg.notSelf && target?.uid === c.uid) target = act.spell === 'true_strike' ? pickTarget(g, c, 'nearest') : pickAlly(g, c, 'ally_lowest'); const rng = parseInt(sp?.range) || (/touch/i.test(sp?.range || '') ? 5 : /self/i.test(sp?.range || '') ? 15 : 60); want = Math.min(rng, ally || tg.side === 'self' ? rng : 60); if (rulesV2(g) && act.spell === 'true_strike') { T.trueStrike = { ranged: !!act.ranged, melee: !!act.melee }; want = trueStrikeReach(g, c, T.trueStrike); } }
   if (['help', 'stabilize', 'lay_on_hands', 'healing_hands', 'potion'].includes(act.do)) { target = act.do === 'potion' ? pickAlly(g, c, act.target || 'self') : pickAlly(g, c, act.target); want = 5; }
   if (['grapple', 'shove'].includes(act.do)) { target = pickTarget(g, c, act.target); want = 5; }
+  if (act.do === 'hazard') { const hz = (enc(g).hazards || []).find(h => h.id === act.hazardId); if (hz) { target = { pos: hz.pos, size: 1, uid: hz.id, name: hz.label }; want = (hz.range ?? 1) <= 1 ? 5 : squareFt(g) * (hz.range ?? 1); } }
   if (act.do === 'check' && act.target && !['dodge', 'dash'].includes(act.target)) { const ally = act.target === 'self' || act.target === 'ally_lowest' || (act.target && alliesOf(g, c).some(a => a.uid === act.target || a.cid === act.target)); target = ally ? pickAlly(g, c, act.target) : pickTarget(g, c, act.target); }
-  if (T.dash) budget *= 2; if (plan.move === 'hold' || (act.do === 'dodge' && !(foeFixOn(g) && Array.isArray(plan.move))) || T.steady) budget = 0;
+  if (T.noAction) { budget = plan.move === 'hold' ? 0 : speedOf(g, c); }
+  else { if (T.dash) budget *= 2; if (plan.move === 'hold' || (act.do === 'dodge' && !(foeFixOn(g) && Array.isArray(plan.move))) || T.steady) budget = 0; }
   if (Array.isArray(plan.move)) moveToward(g, T, c, { pos: plan.move, size: 1 }, 0, budget); else if (target && target.uid !== c.uid && budget > 0) moveToward(g, T, c, target, want, budget);
+  c = C(g, c.uid); if (!conscious(g, c)) return;
+  if (T.noAction) return;
+  if (act.do === 'attack' && target && up(g, C(g, target.uid))) applyReachFallback(g, T, c, o, act, target);
   c = C(g, c.uid); if (!conscious(g, c)) return;
   doAction(g, T, c, act, target);
   if (o.actionSurge && sheet(g, c).resources.action_surge?.left > 0 && foesOf(g, c).some(f => up(g, f))) { g.set(['chars', c.cid, 'resSpent', 'action_surge'], (c0.resSpent.action_surge || 0) + 1); say(g, `${c.name} uses Action Surge!`); doAction(g, T, c, act, pickTarget(g, c, act.target)); }
@@ -824,7 +1228,25 @@ function pcTurn(g, T, c, o) {
   if (!T.bonusUsed && conscious(g, c) && hasEff(g, c, 'spiritual_weapon') && !T.castSW) { const w = effects(g, c).find(x => x.id === 'spiritual_weapon'); const t = pickTarget(g, c, act.target || 'nearest'); if (t) { T.bonusUsed = true; const sm = spellMod(g, c, 'spiritual_weapon'); attack(g, T, c, t, { name: 'Spiritual Weapon', melee: true, reach: 999, toHit: sm.atk, dice: w.dice, dmgBonus: sm.mod, type: w.type, magical: true, properties: [], spell: true }); } }
 }
 const spName = id => SRD.spells[id]?.name || id; const tgName = (g, t) => ({ nearest: 'nearest foe', weakest: 'weakest foe', boss: 'the boss' }[t] || g?.state.encounter?.combatants?.[t]?.name || t);
-const describe = (p, g) => [p.move === 'hold' ? 'hold position' : Array.isArray(p.move) ? `move to ${p.move}` : null, p.bonus ? `bonus: ${p.bonus.do}${p.bonus.spell ? ' ' + spName(p.bonus.spell) : ''}` : null, p.action ? `${p.action.do === 'cast' ? 'cast ' + spName(p.action.spell) : p.action.do}${Array.isArray(p.action.targets) && p.action.targets.length > 1 ? ' \u2192 ' + p.action.targets.map(t => tgName(g, t)).join(', ') : p.action.target ? ' \u2192 ' + tgName(g, p.action.target) : ''}` : null].filter(Boolean).join('; ');
+const describe = (p, g) => [p.move === 'hold' ? 'hold position' : Array.isArray(p.move) ? `move to ${p.move}` : null, p.bonus ? `bonus: ${p.bonus.do}${p.bonus.spell ? ' ' + spName(p.bonus.spell) : ''}` : null, p.action ? `${p.action.do === 'cast' ? 'cast ' + spName(p.action.spell) : p.action.do === 'hazard' ? ((g?.state.encounter?.hazards || []).find(h => h.id === p.action.hazardId)?.label || 'hazard') : p.action.do}${Array.isArray(p.action.targets) && p.action.targets.length > 1 ? ' \u2192 ' + p.action.targets.map(t => tgName(g, t)).join(', ') : p.action.target && p.action.do !== 'hazard' ? ' \u2192 ' + tgName(g, p.action.target) : ''}` : null].filter(Boolean).join('; ');
+function checkWardingBonds(g) {
+  if (!enc(g)) return;
+  for (const x of Object.values(enc(g).combatants)) {
+    const bond = effects(g, x).find(e => e.id === 'warding_bond'); if (!bond) continue;
+    const caster = C(g, bond.src); if (!caster || hpOf(g, caster) <= 0 || isDead(g, caster)) { endWardingBond(g, x, 'the caster is down'); continue; }
+    if (D(g, x, caster) > 60) endWardingBond(g, x, 'more than 60 feet apart');
+  }
+}
+function applyStartOfTurnZones(g, T, c) {
+  if (!up(g, c) || !enc(g)?.zones) return;
+  for (const z of enc(g).zones) {
+    if (!z.startOfTurn || !zoneContains(g, z, c.pos)) continue;
+    const r = saveRoll(g, c, z.save || 'con', z.dc, z.label || z.spell);
+    if (r.ok) { say(g, `${c.name} resists ${z.label} (CON ${r.total} vs DC ${z.dc}).`); continue; }
+    addCond(g, c, { id: 'poisoned', src: z.caster, spell: z.spell }); addEff(g, c, { id: 'stinking_cloud', src: z.caster, rounds: 1, spell: z.spell });
+    say(g, `${c.name} fails the ${z.label} save (${r.total} vs DC ${z.dc}) and is Poisoned until the end of this turn.`);
+  }
+}
 function pickAlly(g, c, sel) {
   const allies = alliesOf(g, c).filter(a => !isDead(g, a));
   if (sel === 'self' || !sel) return c; if (enc(g).combatants[sel]) { const t = C(g, sel); return t.uid === c.uid || allies.some(x => x.uid === t.uid) ? t : c; } // an enemy picked for an ally spell (old Heroism picker) falls back to the caster
@@ -836,6 +1258,7 @@ function doAction(g, T, c, act, target) {
   const s = sheet(g, c); const c0 = ch(g, c);
   switch (act.do) {
     case 'dodge': addEff(g, c, { id: 'dodge', src: c.uid, rounds: 1 }); say(g, `${c.name} takes the Dodge action.`); return;
+    case 'hazard': return useHazard(g, T, c, act);
     case 'dash': case 'disengage': return;
     case 'help': if (target) { const f = pickTarget(g, c, 'nearest'); if (f) addEff(g, target, { id: 'help', src: c.uid, rounds: 1 }); } return;
     case 'stabilize': { if (!target || hpOf(g, target) > 0 || D(g, c, target) > 5) { say(g, `${c.name} can't reach anyone to stabilize.`); return; } const kitIdx = c0.inventory.findIndex(i => i.id === 'healers_kit' && (i.charges ?? 10) > 0);
@@ -851,7 +1274,7 @@ function doAction(g, T, c, act, target) {
     case 'cast': {
       const sp = SRD.spells[act.spell]; if (!sp) { failOrder(g, `unknown spell ${act.spell}`, { corrupt: true }); return; }
       const mdl = spellModel(act.spell); let L = act.level || sp.level; if (L > 0 && !canCastNow(g, c, act.spell, L)) L = pickSlot(g, c, L) || 0;
-      let targets = []; if (['save'].includes(mdl.kind) && target && foeFixOn(g) && SINGLE_TARGET_SAVE.has(act.spell)) targets = [target]; else if (['save'].includes(mdl.kind) && target && !(rulesV2(g) && act.spell === 'heat_metal')) targets = foesOf(g, c).filter(f => up(g, f) && D(g, f, target) <= (act.radius ?? 5)).slice(0, act.maxTargets || 3); else if (target) targets = [target];
+      let targets = []; if (['save'].includes(mdl.kind) && target && foeFixOn(g) && SINGLE_TARGET_SAVE.has(act.spell)) targets = [target]; else if (['save'].includes(mdl.kind) && target && !(rulesV2(g) && act.spell === 'heat_metal')) targets = foesOf(g, c).filter(f => up(g, f) && D(g, f, target) <= (act.radius ?? mdl.radiusFt ?? 5)).slice(0, act.maxTargets || 3); else if (target) targets = [target];
       if (((mdl.kind === 'buff') || (mdl.kind === 'heal' && mdl.targets)) && Array.isArray(act.targets) && act.targets.length) { // multi-target ally spells (Bless, Aid...): every pick must be alive and in range
         const rngT = parseInt(sp.range) || (/touch/i.test(sp.range) ? 5 : 60); const picked = [...new Set(act.targets.map(u => u === 'self' ? c.uid : u))].map(u => C(g, u)).filter(t => t && !isDead(g, t));
         const near = picked.filter(t => t.uid === c.uid || D(g, c, t) <= rngT); const far = picked.filter(t => !near.includes(t)); if (far.length) say(g, `${far.map(t => t.name).join(' and ')} ${far.length > 1 ? 'are' : 'is'} out of ${sp.name}'s range.`);
@@ -866,7 +1289,7 @@ function doAction(g, T, c, act, target) {
         if (picked.length) { targets = picked; if (!target || !picked.some(t => t.uid === target.uid)) target = picked[0]; } }
       const okRange = target && D(g, c, target) <= (parseInt(sp.range) || (/touch/i.test(sp.range) ? 5 : foeFixOn(g) && selfAreaFt(sp) ? selfAreaFt(sp) : 60));
       if (rulesV2(g) && castRounds(sp) > 1 && castRounds(sp) <= 10) { if ((sp.level === 0 || L) && canCastNow(g, c, act.spell, L || 0) && (okRange || (/self|touch/i.test(sp.range) && !(foeFixOn(g) && selfAreaFt(sp))))) { startLongCast(g, T, c, sp, act.spell, L, target); return; } }
-      const res = (sp.level === 0 || L) && (okRange || (/self/i.test(sp.range) && !(foeFixOn(g) && selfAreaFt(sp)))) ? castSpell(g, T, c, act.spell, L, targets.length ? targets : [c], { dtype: act.dtype, markTarget: target }) : { ok: false, why: okRange ? 'no slot left' : 'out of range' };
+      const res = (sp.level === 0 || L) && (okRange || (/self/i.test(sp.range) && !(foeFixOn(g) && selfAreaFt(sp))) || spellModel(act.spell)?.kind === 'summon') ? castSpell(g, T, c, act.spell, L, targets.length ? targets : [c], { dtype: act.dtype, markTarget: target, ability: act.ability, mode: act.mode, ranged: !!act.ranged, melee: !!act.melee }) : { ok: false, why: okRange ? 'no slot left' : 'out of range' };
       if (!res.ok) {
         if (orderContinueOn(g)) {
           say(g, res.why === 'out of range' ? `${c.name}'s ${sp.name} fizzles, out of reach.` : `${c.name}'s ${sp.name} fizzles (${res.why}).`);
@@ -906,8 +1329,25 @@ function offhandAttack(g, T, c, act) {
   say(g, `${c.name} attacks with the off-hand ${off.name}${nick ? ' (Nick: part of the Attack action)' : ' (bonus action)'}.`);
   attack(g, T, C(g, c.uid), t, { ...off, name: `${off.name}, off hand` });
 }
+function applyReachFallback(g, T, c, o, act, target) {
+  const t = C(g, target.uid); if (!t || !up(g, t)) return;
+  const chosen = T.fallbackWeapon || (act.weapon ? findOrderedWeapon(g, c, act.weapon) : null);
+  const meleeAttack = chosen ? chosen.melee && !(thrownWeapon(chosen) && D(g, c, t) > (chosen.reach || 5)) : T.mode !== 'ranged';
+  if (!meleeAttack) return;
+  const reach = chosen?.reach || 5;
+  if (D(g, c, t) <= reach) return;
+  const fb = o.fallbackOutOfReach;
+  if (fb === 'ranged') {
+    const rw = rangedOrThrownWeapon(g, c, t);
+    if (rw) { T.fallbackWeapon = rw; T.mode = 'ranged'; say(g, `${c.name} can't reach ${t.name} in melee; fallback: ${rw.name}.`); }
+    else say(g, `${c.name} can't reach ${t.name} in melee and has no ranged or thrown weapon ready.`);
+  } else if (fb === 'dash') {
+    say(g, `${c.name} can't reach ${t.name} in melee; fallback: Dash toward ${t.name}.`);
+    moveToward(g, T, c, t, reach, speedOf(g, c));
+  }
+}
 function attackAction(g, T, c, target, act) {
-  { const o = attackOptions(g, c); const d = D(g, c, target); const pick = T.mode === 'ranged' ? o.ranged : o.melee; const alt = T.mode === 'ranged' ? o.melee : o.ranged;
+  if (!act.weapon && !T.fallbackWeapon) { const o = attackOptions(g, c); const d = D(g, c, target); const pick = T.mode === 'ranged' ? o.ranged : o.melee; const alt = T.mode === 'ranged' ? o.melee : o.ranged;
     const use = pick && d <= (pick.range || pick.reach) ? pick : alt && d <= (alt.range || alt.reach) ? alt : null;
     if (use?.cantrip) { castSpell(g, T, c, use.cantrip, 0, [target]); return; } }
   const s = sheet(g, c); const n = s.extraAttacks; const c0 = ch(g, c);
@@ -915,12 +1355,14 @@ function attackAction(g, T, c, target, act) {
   let reckless = false; if (c0.cls === 'barbarian' && c0.level >= 2 && (act.reckless || T.orders?.[c.cid]?.reckless)) { reckless = true; addEff(g, c, { id: 'reckless', src: c.uid, rounds: 1 }); }
   for (let i = 0; i < n; i++) {
     let t = up(g, C(g, target.uid)) ? C(g, target.uid) : pickTarget(g, c, act.target === 'weakest' ? 'weakest' : 'nearest'); if (!t) return;
-    let w = act.weapon ? s.attacks.find(a => a.uid === act.weapon || a.weapon === act.weapon) : null; if (w && !(w.melee ? D(g, c, t) <= w.reach : ammoLeft(g, c, w) > 0)) w = null;
-    w = w || bestWeapon(g, c, t, false);
+    let w = T.fallbackWeapon || (act.weapon ? findOrderedWeapon(g, c, act.weapon) : null);
+    if (w && !weaponCanHit(g, c, w, t)) w = act.weapon || T.fallbackWeapon ? null : w;
+    if (w) w = attackProfile(w, D(g, c, t));
+    if (!w && !act.weapon && !T.fallbackWeapon) w = bestWeapon(g, c, t, false);
     if (!w) { // move closer if possible? no movement left: try a cantrip
-      const cant = (c0.cantrips || []).map(id => [id, spellModel(id)]).find(([id, m]) => ['attack', 'save'].includes(m.kind) && D(g, c, t) <= (parseInt(SRD.spells[id].range) || 5));
-      if (cant) { castSpell(g, T, c, cant[0], 0, [t]); return; }
-      say(g, `${c.name} can't reach ${t.name}.`); return;
+      if (!act.weapon) { const cant = (c0.cantrips || []).map(id => [id, spellModel(id)]).find(([id, m]) => ['attack', 'save'].includes(m.kind) && D(g, c, t) <= (parseInt(SRD.spells[id].range) || 5));
+        if (cant) { castSpell(g, T, c, cant[0], 0, [t]); return; } }
+      say(g, `${c.name} can't reach ${t.name}${act.weapon ? ` with ${findOrderedWeapon(g, c, act.weapon)?.name || act.weapon}` : ''}.`); return;
     }
     attack(g, T, c, t, w, { reckless: reckless && w.melee && w.ability === 'str', adv: T.steady });
     if (!conscious(g, C(g, c.uid))) return;
@@ -943,7 +1385,7 @@ function bonusAction(g, T, c, b) {
   if (b.do === 'innate_sorcery' && s.resources.innate_sorcery?.left > 0 && !hasEff(g, c, 'innate_sorcery')) { spend('innate_sorcery'); addEff(g, c, { id: 'innate_sorcery', src: c.uid, rounds: 10 }); T.bonusUsed = true; say(g, `${c.name} unleashes Innate Sorcery.`); return; }
   if (b.do === 'flurry' && c0.cls === 'monk' && s.resources.focus?.left > 0) { const t = pickTarget(g, c, b.target || 'nearest'); if (!t || D(g, c, t) > 5) return; spend('focus'); T.bonusUsed = true; T.flurry = true; return; }
   if (b.do === 'patient_defense' && c0.cls === 'monk') { T.bonusUsed = true; if (s.resources.focus?.left > 0) { spend('focus'); addEff(g, c, { id: 'dodge', src: c.uid, rounds: 1 }); } T.disengaged = true; return; }
-  if (b.do === 'cast') { const sp = SRD.spells[b.spell]; const m = spellModel(b.spell); if (!m?.bonusAction) return; const ally = ['heal', 'buff', 'cure'].includes(m.kind) && m.effect !== 'hunters_mark' && m.effect !== 'hex'; const t = ally ? pickAlly(g, c, b.target || 'ally_lowest') : pickTarget(g, c, b.target || 'nearest');
+  if (b.do === 'cast') { const sp = SRD.spells[b.spell]; const m = spellModel(b.spell); if (!m?.bonusAction) return; const ally = (['heal', 'buff', 'cure'].includes(m.kind) || spellTargeting(b.spell).side === 'ally') && m.effect !== 'hunters_mark' && m.effect !== 'hex'; const t = m.self || spellTargeting(b.spell).side === 'self' ? c : ally ? pickAlly(g, c, b.target || 'ally_lowest') : pickTarget(g, c, b.target || 'nearest');
     if (!t) return; if ((m.effect === 'hunters_mark' || m.effect === 'hex') && effects(g, c).some(e => e.id === m.effect && up(g, C(g, e.target) || {}) )) return;
     if (ally && m.kind === 'heal' && b.onlyIfDown && hpOf(g, t) > 0) return;
     const rng = parseInt(sp.range) || 60; if (D(g, c, t) > rng) { failOrder(g, `${c.name}: ${sp.name} out of range`, { line: `${c.name}'s ${sp.name} fizzles, out of reach.` }); return; }
@@ -980,7 +1422,26 @@ function usePotionInCombat(g, T, c, act, target) {
 }
 
 // ---------- NPC AI: nearest conscious hero, Multiattack with weapon attacks, morale flee
+function npcTrySpells(g, T, c) {
+  const spells = c.spells || []; if (!spells.length) return false;
+  const hurt = alliesOf(g, c).filter(a => a.uid !== c.uid && !isDead(g, a) && hpOf(g, a) > 0 && hpOf(g, a) / (a.maxHp || 1) < 0.5).sort((a, b) => hpOf(g, a) / a.maxHp - hpOf(g, b) / b.maxHp)[0];
+  const healId = spells.find(id => ['healing_word', 'cure_wounds'].includes(id));
+  if (hurt && healId && canCastNow(g, c, healId, SRD.spells[healId].level)) {
+    const rng = parseInt(SRD.spells[healId].range) || 60; if (D(g, c, hurt) > rng) moveToward(g, T, c, hurt, rng, speedOf(g, c));
+    c = C(g, c.uid); if (D(g, c, hurt) <= rng) { castSpell(g, T, c, healId, SRD.spells[healId].level, [C(g, hurt.uid)]); return true; }
+  }
+  const buffId = spells.find(id => ['bless', 'shield_of_faith'].includes(id));
+  if (buffId && canCastNow(g, c, buffId, SRD.spells[buffId].level)) {
+    const ally = alliesOf(g, c).find(a => up(g, a) && !hasEff(g, a, buffId === 'bless' ? 'bless' : 'shield_of_faith'));
+    if (ally) { castSpell(g, T, c, buffId, SRD.spells[buffId].level, [ally]); return true; }
+  }
+  const foe = pickTarget(g, c, 'nearest'); if (!foe) return false;
+  const dmgId = spells.find(id => ['magic_missile', 'guiding_bolt', 'command', 'fire_bolt'].includes(id) && canCastNow(g, c, id, SRD.spells[id].level || 0));
+  if (dmgId) { const rng = parseInt(SRD.spells[dmgId].range) || 60; if (D(g, c, foe) > rng) moveToward(g, T, c, foe, rng, speedOf(g, c)); c = C(g, c.uid); if (D(g, C(g, c.uid), foe) <= rng) { castSpell(g, T, C(g, c.uid), dmgId, SRD.spells[dmgId].level, [C(g, foe.uid)]); return true; } }
+  return false;
+}
 function npcTurn(g, T, c) {
+  if (npcTrySpells(g, T, c)) return;
   if (foeFixOn(g)) return npcTurnV2(g, T, c);
   if (c.tactics?.flee && hpOf(g, c) <= c.maxHp / 4 && !c.boss) { g.set(['encounter', 'combatants', c.uid, 'fled'], true); say(g, `${c.name} flees!`); return; }
   const pcs = foesOf(g, c).filter(p => !isDead(g, p)); let pool = pcs.filter(p => hpOf(g, p) > 0); if (c.tactics?.finisher) pool = pcs; if (!pool.length) return;
@@ -997,6 +1458,7 @@ function npcTurn(g, T, c) {
 // ranged or thrown attack when they can't get there, and otherwise Dash. Multiattack retargets to anyone still in reach.
 function npcTurnV2(g, T, c) {
   if (c.tactics?.flee && hpOf(g, c) <= c.maxHp / 4 && !c.boss) { g.set(['encounter', 'combatants', c.uid, 'fled'], true); say(g, `${c.name} flees!`); return; }
+  if (npcTrySpells(g, T, c)) return;
   const pcs = foesOf(g, c).filter(p => !isDead(g, p)); let pool = pcs.filter(p => hpOf(g, p) > 0); if (c.tactics?.finisher) pool = pcs; if (!pool.length) return;
   const atks = c.attacks || []; if (!atks.length) { say(g, `${c.name}: no automated attack (GM runs its actions).`); return; }
   const melee = atks.find(a => a.melee) || null; const ranged = atks.find(a => a.ranged && !a.melee) || null; const thrown = atks.find(a => a.ranged && a.melee) || null;
@@ -1021,3 +1483,5 @@ function npcTurnV2(g, T, c) {
   }
 }
 export { sheet as pcSheet, C as combatant, up as isUp, isDead };
+export { evaluateMopUp } from './mopUp.js';
+export { normalizeHazards, normalizeTelegraphs, activeTelegraphs, hazardInRange } from './phase2.js';
