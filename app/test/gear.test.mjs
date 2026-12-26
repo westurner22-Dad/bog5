@@ -94,6 +94,22 @@ test('Gear tab: mission board is only under the Teslandia guild shop, never at t
   assert.doesNotMatch(html, /<h2>Side quests<\/h2>/);
 });
 
+test('gear tab: multi-shop scene shows switcher pills for the Bazaar and the Tankard', () => {
+  const { g, players } = table();
+  const p = players[0];
+  const T = boot({ g, players }, { shop: 'capital', pid: p.pid });
+  T.scene = { n: 1013, id: 'bog5_multishop', title: 'Two stalls', place: 'Teslandia', shop: 'capital', shops: ['capital', 'tankard'], status: 'open', cutoffMs: Date.now() + 8.64e7 };
+  const html = G.gearView();
+  assert.match(html, /id="shopswitch"/);
+  assert.match(html, /The Guildhall Bazaar/);
+  assert.match(html, /Bucky|Tankard|We Buy Odd Things/);
+  assert.match(html, /data-t="shoppick" data-v="capital"/);
+  assert.match(html, /data-t="shoppick" data-v="tankard"/);
+  T.shopPick = 'tankard';
+  const fab = G.gearView();
+  assert.match(fab, /Bucky|Tankard|We Buy Odd Things/);
+});
+
 test('old questCard helper no longer renders the relic/spy list', () => {
   const { g, players } = table();
   g.state.story = { flags: { spy_seen: true, spy_showdown: true }, quests: { spy: { status: 'done' } } };

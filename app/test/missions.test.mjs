@@ -58,7 +58,7 @@ test('Night 47 suggestions are 2-3 mission-tied ideas that prefill existing writ
   const ideas = suggestedIdeas({}, hall);
   assert.ok(ideas.length >= 2 && ideas.length <= 3);
   for (const i of ideas) {
-    assert.equal(i.mission, 'Main quest');
+    assert.equal(i.mission, 'Tonight');
     assert.ok(i.text.length >= 3);
     assert.equal(pickWriteIn(i.id, {}, hall), i.text);
   }
@@ -110,7 +110,7 @@ test('unpicked board jobs are available only at the Teslandia guild shop (id cap
   assert.ok(!inThimbleby.active.some(q => q.id === 'relic'), 'available longform quests stay off Current Missions until started');
   const ideas = suggestedIdeas(story, hall);
   assert.ok(ideas.length >= 2 && ideas.length <= 3);
-  assert.ok(ideas.every(i => i.mission === 'Main quest'));
+  assert.ok(ideas.every(i => i.mission === 'Tonight'));
   assert.ok(!ideas.some(i => /Office Hours|Melt Day|Short Weights|Hold-Marks|Pump Dispute|Lame Horse|Dusk Stamp|Day-Book|We take the job|Coin of the World Maker|Agent at Court/i.test(i.label + i.text + i.mission)));
 
   const atShop = currentMissions(story, { shop: 'capital', place: 'Teslandia \u00b7 the capital' });
