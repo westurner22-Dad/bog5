@@ -521,7 +521,8 @@ body.pb-open{overflow:hidden}
 .pb-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;width:min(440px,100%);margin-top:auto;padding-top:2px;z-index:5}
 .pb-overlay.has-caption .pb-nav{margin-top:8px}
 .pb-nav .btn{width:auto;flex:1 1 0;min-height:46px;padding:12px 10px;font-size:13px}
-.pb-nav .pb-back{flex:0 1 108px}
+.pb-nav .pb-back{flex:0 1 108px;background:rgba(18,11,7,.72);color:#f4e7c8;border:1.5px solid #c4a056;box-shadow:none}
+.pb-nav .pb-back:disabled{opacity:.4;color:#f4e7c8;border-color:#c4a056;background:rgba(18,11,7,.72)}
 .pb-nav .pb-next{flex:1 1 140px}
 .pb-count{flex:0 0 auto;min-width:52px;text-align:center;font:700 13px/1 "Cinzel",serif;letter-spacing:.06em;color:#f0d58a}
 .pb-board{width:min(440px,100%);min-height:240px;position:relative;background:rgba(18,11,7,.72);border:1px solid #5b4229;border-radius:12px;padding:14px 10px 18px;margin:auto}
