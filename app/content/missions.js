@@ -782,8 +782,37 @@ export const MQ2_CELLAR_FIGHT_SCENES = Array.from({ length: MQ2_CELLAR_FIGHT_ROU
     next: 'The fight goes on. Orders for the next round are due after this one resolves.',
   };
 });
-export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, MQ2_WORKS_CROSSROADS_SCENE, ...MQ2_CELLAR_FIGHT_SCENES];
-export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, MQ2_WORKS_CROSSROADS_SCENE, ...MQ2_SCULLERY_FIGHT_SCENES, ...MQ2_CELLAR_FIGHT_SCENES];
+// Main Quest 2, after the Cellar Watch (Night 114 victory, mq2_cellar_watch_beaten): the seized-ale cellar is clear,
+// and the party turns upstairs toward the Head Office and Splurt's Form 9-C. Wes approved opening Night 115 on Dec 26 2026.
+// Non-battle, flag-only moves. Split-path: each hero rolls their own choice; the highest successful total sets the path.
+export const MQ2_CELLAR_AFTERMATH_SCENE = {
+  id: 'mq2_cellar_aftermath', adventure: 'a1', quest: MAIN_QUEST_2_ID, title: 'The Unguarded Kegs', place: 'The Confiscation Works \u00b7 the seized-ale cellar', bg: 'underground', time: 'Night',
+  prose: [
+    'Previously: Biggus\u2019s longsword dropped the last Barrel Watchman, the Cellar Watch was beaten, and the seized-ale cellar was left quiet and unguarded.',
+    'The stair down into the seized-ale cellar smells of spilled ale and old wood, and it is wonderfully quiet now that the Cellar Watch has stopped arguing with the party. The sergeant snores against a barrel with his mace beside him, the barrel watchman is still leaning on a keg as if he meant to all along, and the rows of seized kegs stand in the cool dark with Mags\u2019s mark burned into the staves, waiting for somebody kinder than a clipboard. At the far end a second stair climbs back up toward the passage, and past that the way upstairs leads to the Head Office, where the Head Official keeps his tiny spectacles, his terrible facial hair, and the stamp for Splurt\u2019s Form 9-C.',
+    'Nobody is left to stop you, which is either a kindness or a pause before the paperwork upstairs notices. You can take a quick breather and sweep the cellar for anything useful, slip up the stair toward the Head Office, go up as Works staff with the proper papers, march up and make yourselves known, or write your own move.',
+  ],
+  quote: { who: 'The Cellar Watch Sergeant, snoring against a barrel', text: '\u201cNobody touches the kegs\u2026 without being on the keg list\u2026\u201d' },
+  moves: [
+    { id: 'breather', label: 'Take a quick breather and sweep the cellar for anything useful', tags: ['clue'], check: { skill: 'investigation', dc: 14 }, hint: 'The guards have been sampling, and a quiet cellar is a good place to catch a breath and look around before the stairs.',
+      success: { text: 'A quiet minute among the kegs is enough to catch a breath, and a look along the racks shows Mags\u2019s mark still burned into the staves, stacked and waiting for the road home.', effects: [{ cid: 'story', flag: 'mq2_cellar_swept', flagText: 'the party took a breather and swept the seized-ale cellar' }] },
+      failure: { text: 'The sweep finds spilled ale, a snoring sergeant, and very little else, and the minute of quiet is pleasant but not especially informative.', effects: [] } },
+    { id: 'sneak', label: 'Slip up the stair toward the Head Office', tags: ['sneak'], check: { skill: 'stealth', dc: 14 }, hint: 'The cellar is quiet, but the stairs above may not be.',
+      success: { text: 'The stair climbs without a creak worth mentioning, and the passage above stays empty long enough for the party to see the way toward the Head Office.', effects: [{ cid: 'story', flag: 'mq2_office_sneak', flagText: 'the party slipped up the stair toward the Head Office' }] },
+      failure: { text: 'A board complains underfoot, and somewhere above a door latch clicks as if someone upstairs has started listening.', effects: [] } },
+    { id: 'bluff', label: 'Go upstairs as Works staff with the proper papers', tags: ['talk'], check: { skill: 'deception', dc: 14 }, hint: 'Nobody in the Works argues with a person who looks like they belong on a list.',
+      success: { text: 'A borrowed air of official business carries the party up the stair, and the way toward the Head Office opens as if the papers had already been approved.', effects: [{ cid: 'story', flag: 'mq2_office_bluff', flagText: 'the party went upstairs as Works staff toward the Head Office' }] },
+      failure: { text: 'The official manner holds for a few steps, and then someone wants to see the form that says you are allowed to be holding a form.', effects: [] } },
+    { id: 'storm', label: 'March upstairs and make yourselves known at the Head Office', tags: ['fight'], check: { skill: 'intimidation', dc: 14 }, hint: 'This is a loud approach, not a fight by itself. The GM will check before any fight begins.',
+      success: { text: 'The party comes up the stair like people who have already beaten the cellar watch, and the way to the Head Office does not feel like a place that wants to argue.', effects: [{ cid: 'story', flag: 'mq2_office_storm', flagText: 'the party marched upstairs toward the Head Office' }] },
+      failure: { text: 'The march is loud enough to be impressive, and loud enough that upstairs has time to decide what to do about visitors.', effects: [] } },
+  ],
+  freeDc: 14, absentText: 'Stays with the others among the quiet kegs and lets the table decide. No roll.',
+  after: { effects: [] },
+  next: 'What the party does about the Head Office and Splurt\u2019s Form 9-C depends on tonight.',
+};
+export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, MQ2_WORKS_CROSSROADS_SCENE, ...MQ2_CELLAR_FIGHT_SCENES, MQ2_CELLAR_AFTERMATH_SCENE];
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, MQ2_WORKS_CROSSROADS_SCENE, ...MQ2_SCULLERY_FIGHT_SCENES, ...MQ2_CELLAR_FIGHT_SCENES, MQ2_CELLAR_AFTERMATH_SCENE];
 
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },
