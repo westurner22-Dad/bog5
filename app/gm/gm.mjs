@@ -86,7 +86,13 @@ class DryRunPaths { constructor(inner) { this.inner = inner; this.over = new Map
   async set(p, v) { const k = this.key(p); this.writes++; say(`[dry-run] would ${v == null ? 'DELETE' : 'SET'} bog5/${k}${v == null ? '' : ' = ' + JSON.stringify(v)}`); this.over.set(k, v); }
   async update(p, patch) { for (const [k, v] of Object.entries(patch)) await this.set([...(Array.isArray(p) ? p : [p]), ...k.split('/')], v); }
   async remove(p) { return this.set(p, null); } }
-const P0 = adminPaths(); const P = DRY ? new DryRunPaths(P0) : P0; if (DRY) say(`[dry-run] ${cmd || ''} on --target ${TARGET}: reads are real, nothing is written`); const store = new Bog5Store(P, { gm: true, owner: 'gm', now: () => NOW });
+let P0 = null, P = null, store = null;
+function ensureStore() {
+  if (store) return;
+  P0 = adminPaths(); P = DRY ? new DryRunPaths(P0) : P0;
+  if (DRY) say(`[dry-run] ${cmd || ''} on --target ${TARGET}: reads are real, nothing is written`);
+  store = new Bog5Store(P, { gm: true, owner: 'gm', now: () => NOW });
+}
 // night n's content: the main arc by number, or a side-quest scene chosen at open (--scene id, remembered per night)
 const content = k => { const f = `scene-${k}.txt`; const id = opt('scene') || (fexists(f) ? fread(f).trim() : null);
   if (id) { const q = SIDE.find(x => x.id === id) || BOARD_SCENES.find(x => x.id === id) || GULPWELL_SCENES.find(x => x.id === id) || CALM_SCENES.find(x => x.id === id) || NIGHTS.find(x => x.id === id); if (!q) throw new Error(`no scene ${id}`); return { ...q, n: k }; }
@@ -262,4 +268,12 @@ const C = {
   async release() { const id = argv[1]; const i = I.readIssue(await P.get(['issues', id])); if (i?.status !== 'built') throw new Error(`#${id} isn't built yet`); await P.update(['issues', id], { status: 'released', releasedAt: NOW }); say(`#${id} released`); },
 };
 if (!C[cmd]) { say(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1).filter((l, i, a) => i < a.findIndex(x => x.startsWith('import '))).map(l => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(cmd ? 1 : 0); }
+if (cmd === 'resolve') {
+  const go = opt('wes-said-so');
+  if (!go || go.startsWith('--') || go.trim().length < 3) {
+    console.error('gm: refusing: a night resolves only when Wes says so. Re-run with --wes-said-so "<his words>" after he says it; nothing auto-resolves at the cutoff or when all lock.');
+    process.exit(1);
+  }
+}
+ensureStore();
 C[cmd]().catch(e => { console.error('gm:', e.message); process.exit(1); });
