@@ -24,3 +24,6 @@ test('recap view puts Replay Round under the night header, above the prose', () 
   const ret = body.slice(body.indexOf('return `${reel}'));
   assert.ok(ret.indexOf('${fight}') < ret.indexOf('class="prose"'), 'fight summary and replay sit above the prose');
 });
+test('Replay Round and Play Finisher open the slideshow with GM recap captions', () => {
+  assert.match(src, /case 'replayround': case 'playfinisher':[\s\S]*captions: splitRecapCaptions\(recapNarrationOf\(result\)\)/);
+});
