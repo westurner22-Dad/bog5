@@ -811,8 +811,38 @@ export const MQ2_CELLAR_AFTERMATH_SCENE = {
   after: { effects: [] },
   next: 'What the party does about the Head Office and Splurt\u2019s Form 9-C depends on tonight.',
 };
-export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, MQ2_WORKS_CROSSROADS_SCENE, ...MQ2_CELLAR_FIGHT_SCENES, MQ2_CELLAR_AFTERMATH_SCENE];
-export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, MQ2_WORKS_CROSSROADS_SCENE, ...MQ2_SCULLERY_FIGHT_SCENES, ...MQ2_CELLAR_FIGHT_SCENES, MQ2_CELLAR_AFTERMATH_SCENE];
+// Main Quest 2, after The Unguarded Kegs (Night 115, mq2_office_sneak): Gorlock's quiet climb set the path, so the party
+// reaches the landing outside the frosted HEAD OFFICE door with the Head Official still unalerted behind his desk.
+// Wes approved writing and opening this scene for Night 116 on Dec 28 2026 ("Sure"). Non-battle, flag-only moves.
+// Split-path: each hero rolls their own choice; the highest successful total sets the path.
+export const MQ2_HEAD_OFFICE_DOOR_SCENE = {
+  id: 'mq2_head_office_door', adventure: 'a1', quest: MAIN_QUEST_2_ID, title: 'The Frosted Glass', place: 'The Confiscation Works \u00b7 the landing outside the Head Office', bg: 'underground', time: 'Night',
+  prose: [
+    'Previously: Gorlock slipped quietly up the stair from the seized-ale cellar, and the rest of the party followed him upstairs toward the Head Office.',
+    'The stair ends at a small landing, and there stands the door Splurt described: frosted glass in a dark wooden frame, with HEAD OFFICE painted across it in stern black letters. Through the glass the room is all soft shapes and lamplight, and one small shape sits behind a desk stacked high with forms, bent over its paperwork with the patience of someone who intends to finish every page. Somewhere on that desk, beside the tiny spectacles and beneath the terrible facial hair, are Splurt\u2019s Form 9-C and the official stamp that would set him free, and the party still carries Splurt\u2019s pass-key, the one that opens this very door.',
+    'The landing is quiet, and nobody upstairs seems to know that the Cellar Watch is snoring among the kegs below, which is a lovely thing to keep true for as long as possible. You can peek through the frosted glass to study the room, the stamp and the desk, try the pass-key quietly on the Head Office door, slip inside while the Head Official\u2019s head is down and lift Form 9-C and the stamp, walk right in posing as Works staff delivering cellar paperwork, or write your own move.',
+  ],
+  quote: { who: 'The Head Official, muttering behind the frosted glass', text: '\u201cStamp, stamp, initial. Stamp, stamp, initial. Nobody comes in without a form, and nobody leaves without a stamp.\u201d' },
+  moves: [
+    { id: 'peek', label: 'Peek through the frosted glass to study the room, the stamp and the desk', tags: ['clue'], check: { skill: 'perception', dc: 14 }, hint: 'Frosted glass hides faces better than furniture, and a careful look can still map the desk. A closer study of the shapes can use Investigation instead.',
+      success: { text: 'Through the frost, the desk comes into focus: leaning stacks of forms, a brass stamp resting by the Head Official\u2019s elbow, and one sheet set apart at the corner that looks very much like a Form 9-C, while the little clerk stays bent over his page.', effects: [{ cid: 'story', flag: 'mq2_office_peeked', flagText: 'the party peeked through the frosted glass and studied the Head Office desk' }] },
+      failure: { text: 'The frost turns everything into soft blobs of lamplight, and the only clear thing is the small shape at the desk, still bent over its forms.', effects: [] } },
+    { id: 'passkey', label: 'Try the pass-key quietly on the Head Office door', tags: ['sneak'], check: { skill: 'sleight_of_hand', dc: 14 }, hint: 'Splurt\u2019s pass-key fits this lock, but a quiet turn matters more than a perfect fit. Thieves\u2019 tools or a careful, quiet hand on the latch can do the same job.',
+      success: { text: 'Splurt\u2019s pass-key slides into the lock and turns with barely a click, and the latch gives without announcing anyone on the landing.', effects: [{ cid: 'story', flag: 'mq2_office_unlocked', flagText: 'the party quietly unlocked the Head Office door with Splurt\u2019s pass-key' }] },
+      failure: { text: 'The key turns, but the old lock answers with a small metallic tick, and inside the scratching of the pen pauses for a moment.', effects: [] } },
+    { id: 'lift', label: 'Slip inside while the Head Official\u2019s head is down and lift Form 9-C and the stamp', tags: ['sneak'], check: { skill: 'stealth', dc: 14 }, hint: 'His head is down in the forms, which is the best moment to cross the room. Taking the paper and the stamp cleanly off the desk can use Sleight of Hand.',
+      success: { text: 'The door opens on a quiet hinge, and while the Head Official stays buried in his stack, a careful step carries someone to the desk, where Form 9-C and the brass stamp wait within easy reach.', effects: [{ cid: 'story', flag: 'mq2_office_lifted', flagText: 'the party slipped into the Head Office and reached Form 9-C and the stamp' }] },
+      failure: { text: 'A floorboard sighs underfoot halfway to the desk, and the small shape behind the forms lifts its head and pushes up its tiny spectacles.', effects: [] } },
+    { id: 'pose', label: 'Walk right in posing as Works staff delivering cellar paperwork', tags: ['talk'], check: { skill: 'deception', dc: 14 }, hint: 'Nobody in the Works argues with a person carrying cellar paperwork and looking like they belong on a list.',
+      success: { text: 'A confident knock and a borrowed air of official delivery earn a distracted wave from behind the desk, and the Head Official keeps his eyes on his forms while the party comes in as Works staff.', effects: [{ cid: 'story', flag: 'mq2_office_delivery', flagText: 'the party walked into the Head Office posing as Works staff delivering cellar paperwork' }] },
+      failure: { text: 'The Head Official looks up over his tiny spectacles and asks, very politely, which form authorizes a delivery from a cellar nobody was supposed to visit.', effects: [] } },
+  ],
+  freeDc: 14, absentText: 'Waits on the landing outside the frosted door with the others and lets the table decide. No roll.',
+  after: { effects: [] },
+  next: 'What happens to Splurt\u2019s Form 9-C and the Head Official\u2019s stamp depends on tonight.',
+};
+export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, MQ2_WORKS_CROSSROADS_SCENE, ...MQ2_CELLAR_FIGHT_SCENES, MQ2_CELLAR_AFTERMATH_SCENE, MQ2_HEAD_OFFICE_DOOR_SCENE];
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, MQ2_WORKS_CROSSROADS_SCENE, ...MQ2_SCULLERY_FIGHT_SCENES, ...MQ2_CELLAR_FIGHT_SCENES, MQ2_CELLAR_AFTERMATH_SCENE, MQ2_HEAD_OFFICE_DOOR_SCENE];
 
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },
