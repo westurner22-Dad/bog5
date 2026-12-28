@@ -627,7 +627,11 @@ async function onClick(e) {
         const result = T.results[night] || T.results[T.n];
         if (result?.battle && !result.battle.started) {
           const manifest = await loadCutinManifest();
-          await playBattle(result, { finisherOnly: t === 'playfinisher', manifest });
+          await playBattle(result, {
+            finisherOnly: t === 'playfinisher',
+            manifest,
+            captions: splitRecapCaptions(recapNarrationOf(result)),
+          });
         }
         return;
       }

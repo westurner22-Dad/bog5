@@ -612,12 +612,24 @@ export function distributeCaptions(beats, captions) {
   const caps = (captions || []).map(c => String(c || '').trim()).filter(Boolean);
   if (!list.length) return [];
   if (!caps.length) return list.map(b => ({ ...b }));
-  return list.map((b, i) => {
-    const start = Math.floor(i * caps.length / list.length);
-    const end = Math.max(start + 1, Math.floor((i + 1) * caps.length / list.length));
-    const caption = caps.slice(start, end).join(' ');
-    return { ...b, caption, durationMs: captionHoldMs(caption, b.durationMs) };
-  });
+  // Cover every combat beat and every caption chunk. Extra captions become their
+  // own slides (repeating the nearest beat) so narration is never joined into an
+  // unreadably long lower-third or stranded off the slideshow.
+  const n = Math.max(list.length, caps.length);
+  const slides = [];
+  for (let i = 0; i < n; i++) {
+    const beat = list[Math.min(list.length - 1, Math.floor(i * list.length / n))];
+    const start = Math.floor(i * caps.length / n);
+    const end = Math.max(start + 1, Math.floor((i + 1) * caps.length / n));
+    slides.push({ ...beat, caption: caps.slice(start, end).join(' ') });
+  }
+  return slides;
+}
+
+export function slideshowSlides(compiled, { finisherOnly = false, captions = null } = {}) {
+  let beats = expandPlayBeats(finisherOnly ? finisherBeats(compiled) : (compiled?.beats || []));
+  if (captions?.length) beats = distributeCaptions(beats, captions);
+  return beats;
 }
 
 export function canAutoPlayBattleRecap(result, compiled = null, opts = {}) {
@@ -716,6 +728,39 @@ export function expandPlayBeats(beats) {
   return out;
 }
 
+function raf(cb) {
+  if (typeof globalThis.requestAnimationFrame === 'function') return globalThis.requestAnimationFrame(cb);
+  return setTimeout(cb, 16);
+}
+
+function cancelRaf(id) {
+  if (id == null) return;
+  if (typeof globalThis.cancelAnimationFrame === 'function') globalThis.cancelAnimationFrame(id);
+  else clearTimeout(id);
+}
+
+function makeButton(label, className, attrs = {}) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = className;
+  btn.textContent = label;
+  for (const [k, v] of Object.entries(attrs)) btn.setAttribute(k, v);
+  return btn;
+}
+
+function settleBoard(board) {
+  if (!board) return;
+  board.querySelectorAll?.('video').forEach(v => {
+    try { v.pause(); } catch {}
+  });
+  const bars = board.querySelectorAll ? board.querySelectorAll('.pb-hp i') : [];
+  for (const bar of bars) {
+    if (bar?.dataset?.to != null) bar.style.width = `${bar.dataset.to}%`;
+  }
+  const single = !bars.length ? board.querySelector?.('.pb-hp i') : null;
+  if (single?.dataset?.to != null) single.style.width = `${single.dataset.to}%`;
+}
+
 function compactEndHtml() {
   return `<div class="pb-end compact" data-pbend="1">
     <div class="title">Round complete</div>
@@ -737,93 +782,193 @@ export async function playCompiled(compiled, {
   onReadFull = null,
 } = {}) {
   if (typeof document === 'undefined') return null;
-  let beats = expandPlayBeats(finisherOnly ? finisherBeats(compiled) : (compiled?.beats || []));
-  if (captions?.length) beats = distributeCaptions(beats, captions);
+  const beats = slideshowSlides(compiled, { finisherOnly, captions });
   if (!beats.length) return null;
   document.querySelector('.pb-overlay')?.remove();
   const overlay = document.createElement('div');
-  overlay.className = 'pb-overlay';
+  overlay.className = 'pb-overlay pb-slideshow';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
-  overlay.setAttribute('aria-label', recapMode ? 'Battle recap playback' : 'Battle playback');
-  overlay.innerHTML = `<div class="pb-chrome"><button type="button" class="btn sm gold pb-skip" data-pbskip="1">Skip</button><button type="button" class="btn sm ghost pb-close" data-pbclose="1" aria-label="Close">×</button></div><div class="pb-board"></div><div class="pb-caption" hidden></div><div class="pb-hint">Tap to advance · Esc to close</div>`;
+  overlay.setAttribute('aria-label', recapMode ? 'Battle recap slideshow' : 'Battle slideshow');
+
+  const chrome = document.createElement('div');
+  chrome.className = 'pb-chrome';
+  const skipBtn = makeButton('Skip', 'btn sm gold pb-skip', { 'data-pbskip': '1' });
+  const closeBtn = makeButton('×', 'btn sm ghost pb-close', { 'data-pbclose': '1', 'aria-label': 'Close' });
+  chrome.appendChild(skipBtn);
+  chrome.appendChild(closeBtn);
+
+  const board = document.createElement('div');
+  board.className = 'pb-board';
+
+  const captionEl = document.createElement('div');
+  captionEl.className = 'pb-caption';
+  captionEl.hidden = true;
+  captionEl.setAttribute('aria-live', 'polite');
+
+  const nav = document.createElement('div');
+  nav.className = 'pb-nav';
+  const backBtn = makeButton('← Back', 'btn sm ghost pb-back', { 'data-pbprev': '1' });
+  const countEl = document.createElement('div');
+  countEl.className = 'pb-count';
+  countEl.setAttribute('data-pbcount', '1');
+  const nextBtn = makeButton('Next →', 'btn gold pb-next', { 'data-pbnext': '1' });
+  nav.appendChild(backBtn);
+  nav.appendChild(countEl);
+  nav.appendChild(nextBtn);
+
+  overlay.appendChild(chrome);
+  overlay.appendChild(board);
+  overlay.appendChild(captionEl);
+  overlay.appendChild(nav);
   document.body.appendChild(overlay);
   document.body.classList.add('pb-open');
-  const board = overlay.querySelector('.pb-board');
-  const captionEl = overlay.querySelector('.pb-caption');
-  const skipBtn = overlay.querySelector('[data-pbskip]');
-  let i = 0; let timer = null; let closed = false; let ending = false; let finished = false;
+
+  let slide = 0;
+  let timer = null;
+  let rafId = null;
+  let closed = false;
+  let ending = false;
+  let finished = false;
+  let playing = false;
+
   const hideCaption = () => {
     captionEl.hidden = true;
     captionEl.textContent = '';
     overlay.classList.remove('has-caption');
   };
+  const cancelBeat = () => {
+    clearTimeout(timer);
+    timer = null;
+    cancelRaf(rafId);
+    rafId = null;
+    settleBoard(board);
+    playing = false;
+    overlay.classList.add('pb-settled');
+  };
   const close = () => {
     if (closed) return; closed = true;
-    clearTimeout(timer);
+    cancelBeat();
     overlay.remove();
     document.body.classList.remove('pb-open');
     document.removeEventListener('keydown', onKey);
     try { onClose?.(); } catch {}
   };
+  const syncNav = () => {
+    const last = slide >= beats.length - 1;
+    countEl.textContent = `${slide + 1} / ${beats.length}`;
+    backBtn.disabled = slide <= 0;
+    nextBtn.textContent = last ? 'Summary →' : 'Next →';
+    nav.hidden = false;
+  };
   const showEnd = () => {
     if (closed) return;
     ending = true;
-    clearTimeout(timer);
+    cancelBeat();
     hideCaption();
-    if (skipBtn) skipBtn.hidden = true;
+    skipBtn.hidden = true;
+    nav.hidden = true;
     overlay.classList.add('pb-ended');
+    overlay.classList.remove('pb-settled', 'has-caption');
     board.innerHTML = recapMode && summaryHtml ? summaryHtml : compactEndHtml();
     if (!finished) {
       finished = true;
       try { onFinish?.(); } catch {}
     }
   };
-  const show = () => {
+  const showSlide = index => {
     if (closed || ending) return;
-    if (i >= beats.length) { showEnd(); return; }
-    const beat = beats[i++];
+    if (index >= beats.length) { showEnd(); return; }
+    if (index < 0) index = 0;
+    cancelBeat();
+    slide = index;
+    overlay.classList.remove('pb-settled', 'pb-ended');
+    skipBtn.hidden = false;
+    const beat = beats[slide];
     board.innerHTML = beatStageHtml(beat, { reducedMotion });
     if (beat.caption) {
       captionEl.hidden = false;
       captionEl.textContent = beat.caption;
       overlay.classList.add('has-caption');
     } else hideCaption();
+    syncNav();
+    playing = true;
     const bar = board.querySelector('.pb-hp i');
-    if (bar) requestAnimationFrame(() => { bar.style.width = (bar.dataset.to || '0') + '%'; });
+    if (bar) {
+      rafId = raf(() => {
+        rafId = null;
+        if (!closed && !ending && playing) bar.style.width = `${bar.dataset.to || '0'}%`;
+      });
+    }
     board.querySelector('video')?.play?.().catch(() => {});
     const wait = reducedMotion ? TIMING.reduced : (beat.durationMs || TIMING.standard);
-    timer = setTimeout(show, wait);
+    timer = setTimeout(() => {
+      timer = null;
+      if (closed || ending) return;
+      settleBoard(board);
+      playing = false;
+      overlay.classList.add('pb-settled');
+    }, wait);
+  };
+  const next = () => {
+    if (closed || ending) return;
+    cancelBeat();
+    showSlide(slide + 1);
+  };
+  const prev = () => {
+    if (closed || ending || slide <= 0) return;
+    cancelBeat();
+    showSlide(slide - 1);
+  };
+  const skip = () => {
+    if (closed) return;
+    if (recapMode) showEnd();
+    else close();
   };
   const replay = () => {
     if (closed) return;
     ending = false;
-    i = 0;
-    if (skipBtn) skipBtn.hidden = false;
+    skipBtn.hidden = false;
+    nav.hidden = false;
     overlay.classList.remove('pb-ended');
-    show();
+    showSlide(0);
   };
-  const advance = () => { if (ending) return; clearTimeout(timer); show(); };
-  const onKey = e => { if (e.key === 'Escape') close(); };
-  overlay.addEventListener('click', e => {
-    if (e.target.closest('[data-pbclose], [data-pbback]')) { close(); return; }
-    if (e.target.closest('[data-pbskip]')) {
-      if (recapMode) showEnd();
-      else close();
+  const onKey = e => {
+    if (e.key === 'Escape') {
+      e.preventDefault?.();
+      if (ending) close();
+      else skip();
       return;
     }
+    if (ending || closed) return;
+    const tag = String(e.target?.tagName || '').toLowerCase();
+    const onControl = tag === 'button' || tag === 'a' || tag === 'input' || tag === 'textarea';
+    if (e.key === 'ArrowRight' || ((e.key === ' ' || e.key === 'Enter') && !onControl)) {
+      e.preventDefault?.();
+      next();
+      return;
+    }
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault?.();
+      prev();
+    }
+  };
+  overlay.addEventListener('click', e => {
+    if (e.target.closest('[data-pbclose], [data-pbback]')) { close(); return; }
+    if (e.target.closest('[data-pbskip]')) { skip(); return; }
     if (e.target.closest('[data-pbreplay]')) { replay(); return; }
     if (e.target.closest('[data-pbread]')) {
       close();
       try { onReadFull?.(); } catch {}
       return;
     }
-    if (ending) return;
-    advance();
+    if (e.target.closest('[data-pbnext]')) { next(); return; }
+    if (e.target.closest('[data-pbprev]')) { prev(); return; }
   });
   document.addEventListener('keydown', onKey);
-  show();
-  return { close, overlay, replay };
+  showSlide(0);
+  try { nextBtn.focus?.(); } catch {}
+  return { close, overlay, replay, next, prev };
 }
 
 export async function playBattle(input, {
@@ -838,6 +983,6 @@ export async function playBattle(input, {
 } = {}) {
   const man = manifest || await loadCutinManifest();
   const compiled = compilePlayback(input, man);
-  const caps = captions || (recapMode ? splitRecapCaptions(recapNarrationOf(input)) : null);
+  const caps = captions || splitRecapCaptions(recapNarrationOf(input));
   return playCompiled(compiled, { finisherOnly, recapMode, captions: caps, summaryHtml, onClose, onFinish, onReadFull });
 }
