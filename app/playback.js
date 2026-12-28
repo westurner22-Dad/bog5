@@ -29,7 +29,10 @@ const SPELL_RE = /\b(bolt|blast|burst|missile|mockery|flame|touch|smite|ray|word
 
 const ATTACK_RE = /^(.+?) → (.+?) \((.+?)\): d20 ([0-9/]+)(?: (adv|dis))? ([+\-−]\d+) = (\d+) vs AC (\d+) — (miss\.|hit\.|CRITICAL HIT!)(?:\s+(.+))?$/;
 const CAST_RE = /^(.+?) casts (.+?)(?: at level \d+)?\.$/;
+const DART_RE = /^Magic Missile dart → (.+?): (\d+) (\w+)\.$/;
 const HEAL_RE = /^(.+?) regains (\d+) HP\b/;
+export const RECAP_SLIDE_MIN = 4;
+export const RECAP_SLIDE_MAX = 6;
 const HERO_DOWN_RE = /^(.+?) drops to 0 HP\b/;
 const DIES_RE = /^(.+?) DIES\b/;
 const FALLS_RE = /^(.+?) falls\.$/;
@@ -375,6 +378,19 @@ export function compilePlayback(input, manifest = { heroes: {} }) {
   const pendingSpell = new Map();
   const events = [];
   const raw = [];
+  let pendingCast = null;
+
+  const flushPendingCast = () => {
+    if (!pendingCast) return;
+    const actor = findWho(roster, pendingCast.name);
+    const spell = pendingCast.spell;
+    const line = pendingCast.line;
+    pendingSpell.delete(foldName(pendingCast.name));
+    pendingSpell.delete(foldName(actor.name));
+    pendingCast = null;
+    if (!(isPc(actor) || heroSlug(actor.name))) return;
+    raw.push({ type: 'cast', actor, spell, ranged: true, highlight: false, line });
+  };
 
   for (const line of lines) {
     const text = String(line || '').trim();
@@ -383,24 +399,47 @@ export function compilePlayback(input, manifest = { heroes: {} }) {
     if (/^Victory:|^Battle stops:|^Initiative:/.test(text)) continue;
 
     const cast = text.match(CAST_RE);
-    if (cast) { pendingSpell.set(foldName(cast[1]), cast[2]); continue; }
+    if (cast) {
+      flushPendingCast();
+      pendingCast = { name: cast[1], spell: cast[2], line: text };
+      pendingSpell.set(foldName(cast[1]), cast[2]);
+      continue;
+    }
 
     const atk = text.match(ATTACK_RE);
     if (atk) {
       const actor = findWho(roster, atk[1]);
+      const sameCaster = pendingCast && (
+        foldName(atk[1]) === foldName(pendingCast.name)
+        || foldName(actor.name) === foldName(pendingCast.name)
+        || (heroSlug(atk[1]) && heroSlug(atk[1]) === heroSlug(pendingCast.name))
+      );
+      if (pendingCast && !sameCaster) flushPendingCast();
       const target = findWho(roster, atk[2]);
       const atkName = atk[3];
       const nat = String(atk[4]).split('/').map(Number);
       const crit = atk[9] === 'CRITICAL HIT!' || nat.includes(20);
       const miss = atk[9] === 'miss.';
       const dmg = miss ? { total: 0, types: [], extras: [], signature: null } : parseDamageBlob(atk[10] || '');
-      const spell = pendingSpell.get(foldName(actor.name));
+      const spell = pendingSpell.get(foldName(actor.name)) || pendingSpell.get(foldName(atk[1])) || (sameCaster ? pendingCast?.spell : null);
       pendingSpell.delete(foldName(actor.name));
+      pendingSpell.delete(foldName(atk[1]));
+      if (sameCaster) pendingCast = null;
       const ranged = looksRanged(atkName, spell);
       const signature = dmg.signature;
       const highlight = !!(crit || signature);
       raw.push({ type: 'attack', actor, target, atkName, crit, miss, dmg, spell, ranged, signature, highlight, line: text });
       if (!miss && dmg.total) events.push({ uid: target.uid, dmg: dmg.total });
+      continue;
+    }
+
+    if (pendingCast) flushPendingCast();
+
+    const dart = text.match(DART_RE);
+    if (dart) {
+      const target = findWho(roster, dart[1]);
+      raw.push({ type: 'hazard', target, dmg: +dart[2], dtype: dart[3], label: 'Magic Missile', line: text });
+      events.push({ uid: target.uid, dmg: +dart[2] });
       continue;
     }
 
@@ -443,6 +482,7 @@ export function compilePlayback(input, manifest = { heroes: {} }) {
       events.push({ uid: target.uid, dmg: +save[5] });
     }
   }
+  flushPendingCast();
 
   const hp = reconstructHp(roster, events);
   const beats = [];
@@ -457,7 +497,13 @@ export function compilePlayback(input, manifest = { heroes: {} }) {
   };
 
   for (const ev of raw) {
-    if (ev.type === 'attack') {
+    if (ev.type === 'cast') {
+      const say = takeSay(says, usedSay, ev.actor);
+      pushBeat(beats, heroBeat({
+        manifest, who: ev.actor, slot: 'spell_ranged', highlight: false,
+        say, durationMs: TIMING.standard, kind: 'hero_spell',
+      }));
+    } else if (ev.type === 'attack') {
       const actorPc = isPc(ev.actor) || !!heroSlug(ev.actor.name);
       const targetPc = isPc(ev.target) || !!heroSlug(ev.target.name);
       if (actorPc) {
@@ -572,6 +618,15 @@ export function recapNarrationOf(result) {
   return String(result?.narration || result?.recap || '').trim();
 }
 
+export function normalizeRecapText(text) {
+  return String(text || '')
+    .replace(/\r/g, '')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/\*(.+?)\*/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function splitRecapCaptions(text) {
   let raw = String(text || '').replace(/\r/g, '').trim();
   if (!raw) return [];
@@ -585,19 +640,123 @@ export function splitRecapCaptions(text) {
   const sentences = [];
   for (const chunk of chunks.length ? chunks : [raw.replace(/\s+/g, ' ').trim()]) {
     const bits = chunk.split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean);
-    for (const bit of bits) {
-      if (bit.length > 150 && /[;,]/.test(bit)) {
-        const clauses = bit.split(/(?<=[;,:])\s+/).map(s => s.trim()).filter(Boolean);
-        if (clauses.length > 1) sentences.push(...clauses);
-        else sentences.push(bit);
-      } else sentences.push(bit);
-    }
+    for (const bit of bits) sentences.push(bit);
   }
   if (!sentences.length && raw) sentences.push(raw.replace(/\s+/g, ' ').trim());
   if (previously && sentences.length) {
     sentences[0] = `Previously: ${sentences[0].replace(/^Previously:\s*/i, '')}`;
   }
   return sentences;
+}
+
+export function recapSlideTarget(captionCount, beatCount = 0) {
+  const caps = Math.max(0, captionCount | 0);
+  if (caps <= 0) return Math.min(RECAP_SLIDE_MAX, Math.max(1, beatCount || 1));
+  if (caps < RECAP_SLIDE_MIN) return caps;
+  if (caps <= 8) return 4;
+  if (caps <= 12) return 5;
+  return RECAP_SLIDE_MAX;
+}
+
+function heroBeatSlug(beat) {
+  return beat?.slug || heroSlug(beat?.actor) || null;
+}
+
+function isHeroActionBeat(beat) {
+  if (!heroBeatSlug(beat) || beat.heal != null) return false;
+  if (beat.slot === 'taking_hit' || beat.slot === 'knocked_out' || beat.kind === 'hero_hit') return false;
+  return ['hero_attack', 'hero_spell', 'highlight', 'hero_ko', 'badge', 'mopup_solo'].includes(beat.kind)
+    || beat.slot === 'melee_primary' || beat.slot === 'spell_ranged' || beat.slot === 'signature_crit_finisher';
+}
+
+function recapBeatScore(beat) {
+  if (!beat) return 0;
+  if (beat.kind === 'hero_ko' || beat.stamp === 'KO!') return 100;
+  if (beat.highlight) return 90;
+  if (isHeroActionBeat(beat)) return 80;
+  if (beat.kind === 'enemy_impact' && (beat.damage || beat.stamp === 'KO!')) return 55;
+  if (beat.kind === 'hero_hit' || beat.slot === 'taking_hit') return 45;
+  if (beat.kind === 'enemy_impact') return 30;
+  return 10;
+}
+
+function fitVisualCount(visuals, count) {
+  const list = Array.isArray(visuals) ? visuals.filter(Boolean) : [];
+  if (!list.length) return [];
+  const n = Math.max(1, count | 0);
+  if (list.length === n) return list.map(b => ({ ...b }));
+  if (list.length > n) return list.slice(0, n).map(b => ({ ...b }));
+  const out = list.map(b => ({ ...b }));
+  let i = 0;
+  while (out.length < n) {
+    out.push({ ...list[i % list.length] });
+    i += 1;
+  }
+  return out;
+}
+
+export function selectRecapVisuals(beats, slideCount) {
+  const list = expandPlayBeats(beats);
+  const n = Math.max(1, Math.min(RECAP_SLIDE_MAX, slideCount || RECAP_SLIDE_MAX));
+  if (!list.length) return [];
+  if (list.length <= n) return list.map(b => ({ ...b }));
+
+  const chosen = new Set();
+  const seenHero = new Set();
+  list.forEach((beat, i) => {
+    const slug = heroBeatSlug(beat);
+    if (slug && isHeroActionBeat(beat) && !seenHero.has(slug)) {
+      seenHero.add(slug);
+      chosen.add(i);
+    }
+  });
+  list.forEach((beat, i) => {
+    const slug = heroBeatSlug(beat);
+    if (slug && !seenHero.has(slug) && (beat.kind === 'hero_hit' || beat.kind === 'hero_ko' || beat.slot === 'taking_hit' || beat.slot === 'knocked_out')) {
+      seenHero.add(slug);
+      chosen.add(i);
+    }
+  });
+  list.forEach((beat, i) => {
+    if (beat.highlight || beat.kind === 'hero_ko' || beat.stamp === 'KO!') chosen.add(i);
+  });
+
+  if (chosen.size > n) {
+    const ranked = [...chosen].map(i => ({ i, score: recapBeatScore(list[i]), hero: isHeroActionBeat(list[i]) ? 1 : 0 }));
+    ranked.sort((a, b) => b.hero - a.hero || b.score - a.score || a.i - b.i);
+    const keep = new Set(ranked.slice(0, n).map(row => row.i));
+    return [...keep].sort((a, b) => a - b).map(i => ({ ...list[i] }));
+  }
+
+  const rest = list
+    .map((beat, i) => ({ i, score: recapBeatScore(beat) }))
+    .filter(row => !chosen.has(row.i))
+    .sort((a, b) => b.score - a.score || a.i - b.i);
+  for (const row of rest) {
+    if (chosen.size >= n) break;
+    chosen.add(row.i);
+  }
+  return [...chosen].sort((a, b) => a - b).map(i => ({ ...list[i] }));
+}
+
+export function packCaptionGroups(captions, slideCount) {
+  const caps = (captions || []).map(c => String(c || '').trim()).filter(Boolean);
+  if (!caps.length) return [];
+  const n = Math.max(1, Math.min(slideCount || caps.length, caps.length));
+  if (n === 1) return [caps.join(' ')];
+  const groups = Array.from({ length: n }, () => []);
+  for (let i = 0; i < caps.length; i++) {
+    const gi = Math.min(n - 1, Math.floor(i * n / caps.length));
+    groups[gi].push(caps[i]);
+  }
+  for (let i = 0; i < n; i++) {
+    if (groups[i].length) continue;
+    const donor = groups.findIndex((g, idx) => idx !== i && g.length > 1);
+    if (donor < 0) continue;
+    if (donor < i) groups[i].push(groups[donor].pop());
+    else groups[i].push(groups[donor].shift());
+  }
+  return groups.filter(g => g.length).map(g => g.join(' '));
 }
 
 export function captionHoldMs(caption, baseMs = TIMING.standard) {
@@ -612,24 +771,23 @@ export function distributeCaptions(beats, captions) {
   const caps = (captions || []).map(c => String(c || '').trim()).filter(Boolean);
   if (!list.length) return [];
   if (!caps.length) return list.map(b => ({ ...b }));
-  // Cover every combat beat and every caption chunk. Extra captions become their
-  // own slides (repeating the nearest beat) so narration is never joined into an
-  // unreadably long lower-third or stranded off the slideshow.
-  const n = Math.max(list.length, caps.length);
-  const slides = [];
-  for (let i = 0; i < n; i++) {
-    const beat = list[Math.min(list.length - 1, Math.floor(i * list.length / n))];
-    const start = Math.floor(i * caps.length / n);
-    const end = Math.max(start + 1, Math.floor((i + 1) * caps.length / n));
-    slides.push({ ...beat, caption: caps.slice(start, end).join(' ') });
-  }
-  return slides;
+  const groups = packCaptionGroups(caps, list.length);
+  return list.map((beat, i) => ({ ...beat, caption: groups[i] || groups[groups.length - 1] || '' }));
 }
 
 export function slideshowSlides(compiled, { finisherOnly = false, captions = null } = {}) {
-  let beats = expandPlayBeats(finisherOnly ? finisherBeats(compiled) : (compiled?.beats || []));
-  if (captions?.length) beats = distributeCaptions(beats, captions);
-  return beats;
+  const source = finisherOnly ? finisherBeats(compiled) : (compiled?.beats || []);
+  let beats = expandPlayBeats(source);
+  const caps = (captions || []).map(c => String(c || '').trim()).filter(Boolean);
+  if (!caps.length) return beats;
+  if (!finisherOnly) {
+    const target = recapSlideTarget(caps.length, beats.length);
+    const visuals = fitVisualCount(selectRecapVisuals(beats, target), Math.min(target, Math.max(caps.length, 1)));
+    beats = visuals.length ? visuals : beats;
+  } else if (beats.length > RECAP_SLIDE_MAX) {
+    beats = selectRecapVisuals(beats, RECAP_SLIDE_MAX);
+  }
+  return distributeCaptions(beats, caps);
 }
 
 export function canAutoPlayBattleRecap(result, compiled = null, opts = {}) {
