@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   heroSlug, resolveCutin, compilePlayback, finisherBeats, hasFinisher, playbackControlsHtml,
   manifestAssetFiles, collectBeatAssetUrls, listedAssetPath, CUTIN_ASSET_ROOT,
+  normalizeActionKey, slotForAction,
   recapNarrationOf, splitRecapCaptions, distributeCaptions, captionHoldMs, canAutoPlayBattleRecap,
   recapOutcomeLabel, TIMING, slideshowSlides, playCompiled, expandPlayBeats,
   normalizeRecapText, recapSlideTarget, selectRecapVisuals, packCaptionGroups,
@@ -54,8 +55,8 @@ test('asset resolution prefers listed clips, then signature still, then the matc
   assert.equal(highlightNoClip.kind, 'still');
   assert.equal(highlightNoClip.src, 'assets/cutins/biggus/signature_crit_finisher.webp');
 
-  const yaestHi = resolveCutin(manifest, 'Yäest of Nutrient', 'spell_ranged', { highlight: true, clipSlot: 'signature_crit_finisher' });
-  assert.equal(yaestHi.src, 'assets/cutins/yaest/spell_ranged.webp');
+  const yaestHi = resolveCutin(manifest, 'Yäest of Nutrient', 'spell_ranged', { highlight: true, clipSlot: 'signature_lute_drop' });
+  assert.equal(yaestHi.src, 'assets/cutins/yaest/signature_lute_drop.webp');
 
   const withClip = {
     heroes: {
@@ -80,7 +81,8 @@ test('asset resolution prefers listed clips, then signature still, then the matc
 
 test('every file path referenced by the real cut-in manifest exists on disk', () => {
   const files = manifestAssetFiles(manifest);
-  assert.equal(files.filter(f => f.kind === 'still').length, 17);
+  assert.equal(manifest.version, 2);
+  assert.equal(files.filter(f => f.kind === 'still').length, 32);
   for (const row of files) {
     const disk = join(root, 'assets/cutins', row.slug, row.file);
     assert.ok(existsSync(disk), disk);
@@ -115,7 +117,7 @@ test('compile melee, spell/ranged, speech bubble, enemy HP drop, crit/signature,
   assert.ok(compiled.beats.some(b => b.signature === 'Divine Smite' && b.stamp === 'DIVINE SMITE!'));
   assert.ok(compiled.beats.some(b => b.say === 'For Waukeen and the tab!'));
   assert.ok(compiled.beats.some(b => b.kind === 'hero_spell' && b.actor === 'Yäest of Nutrient' && b.say === 'Hear this chorus!'));
-  assert.ok(compiled.beats.some(b => b.kind === 'hero_spell' && b.actor === 'Boobington' && b.slot === 'spell_ranged'));
+  assert.ok(compiled.beats.some(b => b.kind === 'hero_spell' && b.actor === 'Boobington' && b.asset.src === 'assets/cutins/boobington/spell_ranged.webp'));
   assert.ok(compiled.beats.some(b => b.kind === 'hero_attack' && b.actor.startsWith('Gorlock')));
   const hit = compiled.beats.find(b => b.kind === 'hero_hit' && b.actor === 'Biggus Dickus');
   assert.ok(hit);
@@ -326,11 +328,12 @@ test('Yäest gets a yaest cut-in on save, buff, utility, and attack spells', () 
   }, manifest);
   const yaest = compiled.beats.filter(b => b.slug === 'yaest' && b.kind !== 'hero_hit' && b.kind !== 'hero_ko');
   assert.ok(yaest.length >= 4, compiled.beats.map(b => `${b.kind}:${b.actor}:${b.slot}`).join(' | '));
-  assert.ok(yaest.every(b => b.asset?.src === 'assets/cutins/yaest/spell_ranged.webp' || b.asset?.src === 'assets/cutins/yaest/melee_primary.webp'));
+  assert.ok(yaest.every(b => String(b.asset?.src || '').includes('/yaest/')));
   assert.ok(yaest.some(b => b.say === 'Hear this chorus!'));
-  assert.ok(compiled.beats.some(b => b.slug === 'biggus' && b.kind === 'hero_spell' && b.asset.src === 'assets/cutins/biggus/spell_ranged.webp'));
+  assert.ok(yaest.some(b => b.asset.src === 'assets/cutins/yaest/spell_psychic_hex.webp'));
+  assert.ok(compiled.beats.some(b => b.slug === 'biggus' && b.kind === 'hero_spell' && b.asset.src === 'assets/cutins/biggus/buff_sacred_aura.webp'));
   assert.ok(compiled.beats.some(b => b.slug === 'gorlock' && b.asset.src?.includes('/gorlock/')));
-  assert.ok(compiled.beats.some(b => b.slug === 'boobington' && b.kind === 'hero_spell' && b.asset.src === 'assets/cutins/boobington/spell_ranged.webp'));
+  assert.ok(compiled.beats.some(b => b.slug === 'boobington' && b.kind === 'hero_spell' && b.asset.src === 'assets/cutins/boobington/spell_elemental_control.webp'));
   assert.equal(heroSlug('Yäest of Nutrient'), 'yaest');
   const slides = slideshowSlides(compiled, { captions: splitRecapCaptions(MULTI_RECAP) });
   assert.ok(slides.some(s => s.slug === 'yaest' && String(s.asset?.src || '').includes('/yaest/')), slides.map(s => `${s.actor}:${s.slug}:${s.asset?.src}`).join(' | '));
@@ -379,6 +382,86 @@ test('full multi-paragraph recaps produce 4–6 slides and keep every sentence',
   assert.equal(groups.join(' '), captions.join(' '));
   const visuals = selectRecapVisuals(compiled.beats, slides.length);
   assert.ok(visuals.some(v => v.slug === 'yaest'));
+});
+
+test('actionMap normalizes spell names and resolves hero-specific still slots', () => {
+  assert.equal(normalizeActionKey("Tasha's Hideous Laughter"), 'tashas_hideous_laughter');
+  assert.equal(normalizeActionKey('Healing Word'), 'healing_word');
+  assert.equal(normalizeActionKey('Bardic Inspiration'), 'bardic_inspiration');
+  assert.equal(normalizeActionKey('Lute of Percussion'), 'lute_of_percussion');
+  assert.equal(normalizeActionKey('Shield (reaction): AC 24'), 'shield');
+
+  assert.equal(slotForAction(manifest, 'Yäest of Nutrient', "Tasha's Hideous Laughter", { spell: true }), 'spell_psychic_hex');
+  assert.equal(slotForAction(manifest, 'Yäest of Nutrient', 'Healing Word', { spell: true }), 'spell_heal_inspire');
+  assert.equal(slotForAction(manifest, 'Yäest of Nutrient', 'Bardic Inspiration', { spell: true }), 'spell_heal_inspire');
+  assert.equal(slotForAction(manifest, 'Yäest of Nutrient', 'Thunderwave', { spell: true }), 'signature_lute_drop');
+  assert.equal(slotForAction(manifest, 'Yäest of Nutrient', 'Vicious Mockery', { spell: true }), 'spell_ranged');
+  assert.equal(slotForAction(manifest, 'Yäest of Nutrient', 'Heat Metal', { spell: true }), 'spell_ranged');
+  assert.equal(slotForAction(manifest, 'Yäest of Nutrient', 'Dart', { attack: true }), 'dash_dart_hazard');
+  assert.equal(slotForAction(manifest, 'Yäest of Nutrient', 'crit', { crit: true }), 'signature_lute_drop');
+
+  assert.equal(slotForAction(manifest, 'Biggus Dickus', 'Bless', { spell: true }), 'buff_sacred_aura');
+  assert.equal(slotForAction(manifest, 'Biggus Dickus', 'Lay on Hands', { spell: true }), 'heal_lay_on_hands');
+  assert.equal(slotForAction(manifest, 'Biggus Dickus', 'Longsword of Massive Girth', { attack: true }), 'melee_primary');
+  assert.equal(slotForAction(manifest, 'Biggus Dickus', 'Divine Smite', { crit: true }), 'signature_crit_finisher');
+  assert.equal(slotForAction(manifest, 'Biggus Dickus', 'Unknown Hexblade Curse', { spell: true }), 'spell_ranged');
+  assert.equal(slotForAction(manifest, 'Biggus Dickus', 'Mystery Flail', { attack: true }), 'melee_primary');
+
+  assert.equal(slotForAction(manifest, 'Boobington', 'Poison Spray', { spell: true }), 'spell_elemental_control');
+  assert.equal(slotForAction(manifest, 'Boobington', 'Fireball', { spell: true }), 'spell_aoe_fire');
+  assert.equal(slotForAction(manifest, 'Boobington', 'Shield', { spell: true }), 'defend_shield_ward');
+  assert.equal(slotForAction(manifest, 'Boobington', 'Misty Step', { spell: true }), 'dash_misty_hazard');
+  assert.equal(slotForAction(manifest, 'Boobington', 'Made Up Cantrip', { spell: true }), 'spell_ranged');
+
+  assert.equal(slotForAction(manifest, 'Gorlock the Queerslayer', 'Action Surge', { attack: true }), 'signature_action_surge');
+  assert.equal(slotForAction(manifest, 'Gorlock the Queerslayer', 'Second Wind', { spell: true }), 'heal_second_wind');
+  assert.equal(slotForAction(manifest, 'Gorlock the Queerslayer', 'Shove', { attack: true }), 'shove_hazard');
+  assert.equal(slotForAction(manifest, 'Gorlock the Queerslayer', 'Dodge', { attack: true }), 'dash_guard');
+  assert.equal(slotForAction(manifest, 'Gorlock the Queerslayer', 'Scimitar', { attack: true }), 'melee_primary');
+  assert.equal(slotForAction(manifest, 'Gorlock the Queerslayer', 'taking_hit', { takingHit: true }), 'taking_hit');
+  assert.equal(slotForAction(manifest, 'Gorlock the Queerslayer', 'knocked_out', { knockedOut: true }), 'knocked_out');
+  assert.equal(slotForAction(manifest, 'Gorlock the Queerslayer', 'mop_up', { mopUp: true }), 'signature_action_surge');
+});
+
+test('compilePlayback uses action-specific stills for Yäest, Biggus, Boobington, and Gorlock', () => {
+  const compiled = compilePlayback({
+    battle: partyBattle({
+      lines: [
+        'Biggus Dickus casts Bless.',
+        'Biggus Dickus invokes Sacred Weapon (+3 to hit).',
+        'Yäest of Nutrient casts Healing Word.',
+        'Gorlock the Queerslayer regains 6 HP (Healing Word).',
+        'Yäest of Nutrient inspires Biggus Dickus (1d8).',
+        "Yäest of Nutrient casts Tasha's Hideous Laughter.",
+        'Sergeant Brask resists Tasha\'s Hideous Laughter (15 vs DC 12).',
+        'Yäest of Nutrient casts Thunderwave.',
+        'Sergeant Brask fails (7 vs DC 12): 8 thunder.',
+        'Boobington casts Poison Spray.',
+        'Sergeant Brask saves (16 vs DC 12): 0 poison.',
+        'Boobington casts Shield.',
+        'Gorlock the Queerslayer uses Action Surge!',
+        'Gorlock the Queerslayer → Sergeant Brask (Club): d20 18 +5 = 23 vs AC 15 — hit. 7 bludgeoning.',
+        'Gorlock the Queerslayer regains 9 HP (Second Wind).',
+        'Yäest of Nutrient casts Made Up Ballad.',
+        'Sergeant Brask takes the Dodge action.',
+      ],
+    }),
+  }, manifest);
+  const src = (slug, file) => compiled.beats.some(b => b.slug === slug && b.asset?.src === `assets/cutins/${slug}/${file}`);
+  assert.ok(src('biggus', 'buff_sacred_aura.webp'), compiled.beats.map(b => `${b.actor}:${b.slot}:${b.asset?.src}`).join(' | '));
+  assert.ok(src('yaest', 'spell_heal_inspire.webp'));
+  assert.ok(src('yaest', 'spell_psychic_hex.webp'));
+  assert.ok(src('yaest', 'signature_lute_drop.webp'));
+  assert.ok(src('yaest', 'spell_ranged.webp'));
+  assert.ok(src('boobington', 'spell_elemental_control.webp'));
+  assert.ok(src('boobington', 'defend_shield_ward.webp'));
+  assert.ok(src('gorlock', 'signature_action_surge.webp'));
+  assert.ok(src('gorlock', 'heal_second_wind.webp'));
+  for (const url of collectBeatAssetUrls(compiled.beats).filter(u => String(u).includes('/cutins/'))) {
+    const [, slug, file] = url.match(/cutins\/([^/]+)\/([^/?]+)/) || [];
+    assert.ok(listedAssetPath(manifest, slug, file), url);
+    assert.ok(existsSync(join(root, 'assets/cutins', slug, file)), url);
+  }
 });
 
 test('battle-night auto-recap eligibility requires a resolved fight with beats and skips reduced motion', () => {
