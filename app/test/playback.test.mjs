@@ -6,8 +6,11 @@ import { fileURLToPath } from 'node:url';
 import {
   heroSlug, resolveCutin, compilePlayback, finisherBeats, hasFinisher, playbackControlsHtml,
   manifestAssetFiles, collectBeatAssetUrls, listedAssetPath, CUTIN_ASSET_ROOT,
+  normalizeActionKey, slotForAction,
   recapNarrationOf, splitRecapCaptions, distributeCaptions, captionHoldMs, canAutoPlayBattleRecap,
   recapOutcomeLabel, TIMING, slideshowSlides, playCompiled, expandPlayBeats,
+  normalizeRecapText, recapSlideTarget, selectRecapVisuals, packCaptionGroups,
+  RECAP_SLIDE_MIN, RECAP_SLIDE_MAX,
 } from '../playback.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -52,8 +55,8 @@ test('asset resolution prefers listed clips, then signature still, then the matc
   assert.equal(highlightNoClip.kind, 'still');
   assert.equal(highlightNoClip.src, 'assets/cutins/biggus/signature_crit_finisher.webp');
 
-  const yaestHi = resolveCutin(manifest, 'Yäest of Nutrient', 'spell_ranged', { highlight: true, clipSlot: 'signature_crit_finisher' });
-  assert.equal(yaestHi.src, 'assets/cutins/yaest/spell_ranged.webp');
+  const yaestHi = resolveCutin(manifest, 'Yäest of Nutrient', 'spell_ranged', { highlight: true, clipSlot: 'signature_lute_drop' });
+  assert.equal(yaestHi.src, 'assets/cutins/yaest/signature_lute_drop.webp');
 
   const withClip = {
     heroes: {
@@ -78,7 +81,8 @@ test('asset resolution prefers listed clips, then signature still, then the matc
 
 test('every file path referenced by the real cut-in manifest exists on disk', () => {
   const files = manifestAssetFiles(manifest);
-  assert.equal(files.filter(f => f.kind === 'still').length, 17);
+  assert.equal(manifest.version, 2);
+  assert.equal(files.filter(f => f.kind === 'still').length, 32);
   for (const row of files) {
     const disk = join(root, 'assets/cutins', row.slug, row.file);
     assert.ok(existsSync(disk), disk);
@@ -113,7 +117,7 @@ test('compile melee, spell/ranged, speech bubble, enemy HP drop, crit/signature,
   assert.ok(compiled.beats.some(b => b.signature === 'Divine Smite' && b.stamp === 'DIVINE SMITE!'));
   assert.ok(compiled.beats.some(b => b.say === 'For Waukeen and the tab!'));
   assert.ok(compiled.beats.some(b => b.kind === 'hero_spell' && b.actor === 'Yäest of Nutrient' && b.say === 'Hear this chorus!'));
-  assert.ok(compiled.beats.some(b => b.kind === 'hero_spell' && b.actor === 'Boobington' && b.slot === 'spell_ranged'));
+  assert.ok(compiled.beats.some(b => b.kind === 'hero_spell' && b.actor === 'Boobington' && b.asset.src === 'assets/cutins/boobington/spell_ranged.webp'));
   assert.ok(compiled.beats.some(b => b.kind === 'hero_attack' && b.actor.startsWith('Gorlock')));
   const hit = compiled.beats.find(b => b.kind === 'hero_hit' && b.actor === 'Biggus Dickus');
   assert.ok(hit);
@@ -226,13 +230,15 @@ test('compiled beats never point at a cut-in file missing from the manifest', ()
   }
 });
 
-test('splitRecapCaptions breaks GM narration into readable sentence captions', () => {
+test('splitRecapCaptions keeps full sentences and does not shatter clauses on commas', () => {
   const text = 'Biggus held the Wet Whistle door. Yäest mocked Sergeant Brask, and the mace missed. The grey sashes left one notice on the wood.';
   const caps = splitRecapCaptions(text);
   assert.equal(caps.length, 3);
   assert.match(caps[0], /Wet Whistle door/);
-  assert.match(caps[1], /mocked Sergeant Brask/);
+  assert.match(caps[1], /mocked Sergeant Brask, and the mace missed/);
   assert.match(caps[2], /one notice/);
+  const long = 'Gorlock stepped in on the List-Coat Clerk and put a Champion critical through him: a 19 plus 5, a 24 against AC 10, 13 slashing, and the clerk is at 14 of 27 HP, still in the road.';
+  assert.deepEqual(splitRecapCaptions(long), [long]);
   assert.deepEqual(splitRecapCaptions(''), []);
   assert.equal(recapNarrationOf({ recap: 'Fallback recap line.' }), 'Fallback recap line.');
   assert.equal(recapNarrationOf({ narration: 'Published GM prose.', recap: 'ignored' }), 'Published GM prose.');
@@ -245,7 +251,7 @@ test('splitRecapCaptions keeps a Previously lead-in on the opening caption', () 
   assert.doesNotMatch(caps[1], /^Previously:/);
 });
 
-test('distributeCaptions rotates narration across playback beats without dropping a caption', () => {
+test('distributeCaptions packs narration onto the chosen slides without dropping a caption', () => {
   const compiled = compilePlayback({
     entries: [{ name: 'Biggus Dickus', say: 'Hold the door!' }],
     battle: partyBattle({
@@ -258,20 +264,19 @@ test('distributeCaptions rotates narration across playback beats without droppin
   }, manifest);
   assert.ok(compiled.beats.length >= 3);
   const captions = splitRecapCaptions('Biggus cut Brask at the door. The sergeant swung and missed. Yäest mocked the last grey sash.');
-  const mapped = distributeCaptions(compiled.beats, captions);
-  assert.equal(mapped.length, compiled.beats.length);
+  const mapped = distributeCaptions(compiled.beats.slice(0, 3), captions);
+  assert.equal(mapped.length, 3);
   assert.ok(mapped.every(b => b.caption));
-  assert.equal(mapped[0].caption, captions[0]);
-  assert.ok(mapped.some(b => b.caption === captions[captions.length - 1]));
   assert.ok(captionHoldMs(captions[0], TIMING.standard) >= compiled.beats[0].durationMs);
   const joined = mapped.map(b => b.caption).join(' ');
   for (const cap of captions) assert.ok(joined.includes(cap), cap);
 });
 
-test('distributeCaptions gives leftover narration its own slides when captions outnumber beats', () => {
+test('slideshowSlides packs leftover narration onto 4–6 fuller slides instead of one slide per clause', () => {
   const beats = [
-    { kind: 'hero_attack', actor: 'Biggus Dickus', durationMs: TIMING.standard },
-    { kind: 'enemy_impact', actor: 'Sergeant Brask', durationMs: TIMING.standard },
+    { kind: 'hero_attack', actor: 'Biggus Dickus', slug: 'biggus', slot: 'melee_primary', durationMs: TIMING.standard },
+    { kind: 'enemy_impact', actor: 'Sergeant Brask', durationMs: TIMING.standard, damage: 8 },
+    { kind: 'hero_spell', actor: 'Yäest of Nutrient', slug: 'yaest', slot: 'spell_ranged', durationMs: TIMING.standard },
   ];
   const captions = [
     'The door held.',
@@ -281,14 +286,182 @@ test('distributeCaptions gives leftover narration its own slides when captions o
     'The Wet Whistle went quiet.',
   ];
   const mapped = distributeCaptions(beats, captions);
-  assert.equal(mapped.length, captions.length);
-  assert.deepEqual(mapped.map(b => b.caption), captions);
-  const actors = new Set(mapped.map(b => b.actor));
-  assert.ok(actors.has('Biggus Dickus'));
-  assert.ok(actors.has('Sergeant Brask'));
+  assert.equal(mapped.length, beats.length);
+  const joined = mapped.map(b => b.caption).join(' ');
+  for (const cap of captions) assert.ok(joined.includes(cap), cap);
   const slides = slideshowSlides({ beats }, { captions });
-  assert.equal(slides.length, captions.length);
-  assert.equal(expandPlayBeats(beats).length, 2);
+  assert.ok(slides.length >= RECAP_SLIDE_MIN && slides.length <= RECAP_SLIDE_MAX, slides.length);
+  assert.equal(slides.map(b => b.caption).join(' '), captions.join(' '));
+  assert.ok(slides.some(s => s.slug === 'yaest' || /Yäest/.test(s.actor || '')));
+  assert.equal(expandPlayBeats(beats).length, 3);
+});
+
+const MULTI_RECAP = `Previously: The clerks still hold the taps.
+
+Yäest's Hideous Laughter ended: Stamp Clerk 3 had already made one of the Wisdom saves, so the spell dropped. The clerk stays prone until they stand, but the laughter is gone. Yäest then put Heat Metal on that nearest clerk. The 2d8 came up 6 and 5, but the clerk's Constitution save was 14 + 1 = 15 versus DC 12, and they took no fire. Gorlock's scimitar found Stamp Clerk 1: a Champion critical on a 19 (19 + 5 = 24 versus AC 12), Savage Attacker kept 11, 14 slashing, and the clerk dropped. Biggus walked the length of the bar to reach Gorlock; Clerk 3 took a disadvantaged opportunity swing on the way (3 / 18, 3 + 3 = 6 versus AC 19, a miss). Healing Hands put 7 hit points back on Gorlock (2d4: 3 and 4; 15 to 22). Boobington, leather off, attacked the nearest clerk with Poison Spray and missed (9 / 2 with disadvantage, 2 + 4 = 6 versus AC 12).
+
+The late clerks are still in the doorway. The Requisition Sergeant is up next.`;
+
+test('Yäest gets a yaest cut-in on save, buff, utility, and attack spells', () => {
+  const compiled = compilePlayback({
+    entries: [{ name: 'Yäest of Nutrient', say: 'Hear this chorus!' }],
+    battle: partyBattle({
+      lines: [
+        'Biggus Dickus casts Bless.',
+        'Gorlock the Queerslayer → Stamp Clerk 3 (Scimitar): d20 19 +5 = 24 vs AC 12 — CRITICAL HIT! 14 slashing.',
+        'Yäest of Nutrient casts Vicious Mockery.',
+        'Stamp Clerk 3 fails (9 vs DC 12): 6 psychic.',
+        'Yäest of Nutrient casts Heat Metal at level 2.',
+        'Stamp Clerk 3 takes 11 fire from the red-hot metal (CON 15 vs DC 12: keeps hold of it).',
+        'Yäest of Nutrient casts Tasha\'s Hideous Laughter.',
+        'Stamp Clerk 3 resists Tasha\'s Hideous Laughter (14 vs DC 12).',
+        'Yäest of Nutrient casts Longstrider.',
+        'Yäest of Nutrient\'s Speed increases by 10 feet (Longstrider).',
+        'Boobington casts Poison Spray.',
+        'Stamp Clerk 3 saves (16 vs DC 12): 0 poison.',
+        'Boobington casts Magic Missile.',
+        'Magic Missile dart → Stamp Clerk 3: 3 force.',
+        'Yäest of Nutrient casts True Strike.',
+        'Yäest of Nutrient → Stamp Clerk 3 (Quarterstaff, True Strike): d20 16 +5 = 21 vs AC 12 — hit. 5 bludgeoning.',
+      ],
+    }),
+  }, manifest);
+  const yaest = compiled.beats.filter(b => b.slug === 'yaest' && b.kind !== 'hero_hit' && b.kind !== 'hero_ko');
+  assert.ok(yaest.length >= 4, compiled.beats.map(b => `${b.kind}:${b.actor}:${b.slot}`).join(' | '));
+  assert.ok(yaest.every(b => String(b.asset?.src || '').includes('/yaest/')));
+  assert.ok(yaest.some(b => b.say === 'Hear this chorus!'));
+  assert.ok(yaest.some(b => b.asset.src === 'assets/cutins/yaest/spell_psychic_hex.webp'));
+  assert.ok(compiled.beats.some(b => b.slug === 'biggus' && b.kind === 'hero_spell' && b.asset.src === 'assets/cutins/biggus/buff_sacred_aura.webp'));
+  assert.ok(compiled.beats.some(b => b.slug === 'gorlock' && b.asset.src?.includes('/gorlock/')));
+  assert.ok(compiled.beats.some(b => b.slug === 'boobington' && b.kind === 'hero_spell' && b.asset.src === 'assets/cutins/boobington/spell_elemental_control.webp'));
+  assert.equal(heroSlug('Yäest of Nutrient'), 'yaest');
+  const slides = slideshowSlides(compiled, { captions: splitRecapCaptions(MULTI_RECAP) });
+  assert.ok(slides.some(s => s.slug === 'yaest' && String(s.asset?.src || '').includes('/yaest/')), slides.map(s => `${s.actor}:${s.slug}:${s.asset?.src}`).join(' | '));
+});
+
+test('full multi-paragraph recaps produce 4–6 slides and keep every sentence', () => {
+  const compiled = compilePlayback({
+    battle: partyBattle({
+      combatants: [
+        { uid: 'hero-p1', cid: 'hero-p1', name: 'Biggus Dickus', kind: 'pc', side: 'party', hp: 22, max: 28 },
+        { uid: 'hero-p2', cid: 'hero-p2', name: 'Gorlock the Queerslayer', kind: 'pc', side: 'party', hp: 24, max: 28 },
+        { uid: 'hero-p3', cid: 'hero-p3', name: 'Boobington', kind: 'pc', side: 'party', hp: 20, max: 26 },
+        { uid: 'hero-p4', cid: 'hero-p4', name: 'Yäest of Nutrient', kind: 'pc', side: 'party', hp: 18, max: 21 },
+        { uid: 'f1', name: 'Stamp Clerk 1', kind: 'npc', side: 'foe', hp: 0, max: 12 },
+        { uid: 'f2', name: 'Stamp Clerk 3', kind: 'npc', side: 'foe', hp: 8, max: 12 },
+      ],
+      lines: [
+        'Yäest of Nutrient casts Tasha\'s Hideous Laughter.',
+        'Stamp Clerk 3 fails (8 vs DC 12): 0 psychic.',
+        'Yäest of Nutrient casts Heat Metal.',
+        'Stamp Clerk 3 takes 11 fire from the red-hot metal (CON 15 vs DC 12: keeps hold of it).',
+        'Gorlock the Queerslayer → Stamp Clerk 1 (Scimitar): d20 19 +5 = 24 vs AC 12 — CRITICAL HIT! 14 slashing.',
+        'Stamp Clerk 1 falls.',
+        'Stamp Clerk 3 → Biggus Dickus (Unarmed Strike): d20 3/18 dis +3 = 6 vs AC 19 — miss.',
+        'Biggus Dickus casts Cure Wounds.',
+        'Gorlock the Queerslayer regains 7 HP (Cure Wounds).',
+        'Boobington casts Poison Spray.',
+        'Stamp Clerk 3 saves (16 vs DC 12): 0 poison.',
+      ],
+    }),
+  }, manifest);
+  assert.ok(compiled.beats.length >= 7, compiled.beats.map(b => b.kind + ':' + b.actor).join(','));
+  const captions = splitRecapCaptions(MULTI_RECAP);
+  assert.ok(captions.length >= 8, captions.length);
+  assert.ok(captions.every(c => !/^The tale continues$/i.test(c)));
+  const slides = slideshowSlides(compiled, { captions });
+  assert.ok(slides.length >= RECAP_SLIDE_MIN && slides.length <= RECAP_SLIDE_MAX, `slide count ${slides.length}`);
+  assert.ok(slides.every(s => s.caption && s.caption !== 'The tale continues'));
+  assert.ok(slides.some(s => (s.caption.match(/[.!?]/g) || []).length >= 2), slides.map(s => s.caption).join(' || '));
+  const packed = slides.map(s => s.caption).join(' ');
+  for (const sentence of captions) assert.ok(packed.includes(sentence), sentence);
+  assert.equal(normalizeRecapText(packed), normalizeRecapText(captions.join(' ')));
+  assert.ok(slides.some(s => s.slug === 'yaest' && String(s.asset?.src || '').includes('assets/cutins/yaest/')));
+  assert.ok(recapSlideTarget(captions.length, compiled.beats.length) <= RECAP_SLIDE_MAX);
+  const groups = packCaptionGroups(captions, slides.length);
+  assert.equal(groups.join(' '), captions.join(' '));
+  const visuals = selectRecapVisuals(compiled.beats, slides.length);
+  assert.ok(visuals.some(v => v.slug === 'yaest'));
+});
+
+test('actionMap normalizes spell names and resolves hero-specific still slots', () => {
+  assert.equal(normalizeActionKey("Tasha's Hideous Laughter"), 'tashas_hideous_laughter');
+  assert.equal(normalizeActionKey('Healing Word'), 'healing_word');
+  assert.equal(normalizeActionKey('Bardic Inspiration'), 'bardic_inspiration');
+  assert.equal(normalizeActionKey('Lute of Percussion'), 'lute_of_percussion');
+  assert.equal(normalizeActionKey('Shield (reaction): AC 24'), 'shield');
+
+  assert.equal(slotForAction(manifest, 'Yäest of Nutrient', "Tasha's Hideous Laughter", { spell: true }), 'spell_psychic_hex');
+  assert.equal(slotForAction(manifest, 'Yäest of Nutrient', 'Healing Word', { spell: true }), 'spell_heal_inspire');
+  assert.equal(slotForAction(manifest, 'Yäest of Nutrient', 'Bardic Inspiration', { spell: true }), 'spell_heal_inspire');
+  assert.equal(slotForAction(manifest, 'Yäest of Nutrient', 'Thunderwave', { spell: true }), 'signature_lute_drop');
+  assert.equal(slotForAction(manifest, 'Yäest of Nutrient', 'Vicious Mockery', { spell: true }), 'spell_ranged');
+  assert.equal(slotForAction(manifest, 'Yäest of Nutrient', 'Heat Metal', { spell: true }), 'spell_ranged');
+  assert.equal(slotForAction(manifest, 'Yäest of Nutrient', 'Dart', { attack: true }), 'dash_dart_hazard');
+  assert.equal(slotForAction(manifest, 'Yäest of Nutrient', 'crit', { crit: true }), 'signature_lute_drop');
+
+  assert.equal(slotForAction(manifest, 'Biggus Dickus', 'Bless', { spell: true }), 'buff_sacred_aura');
+  assert.equal(slotForAction(manifest, 'Biggus Dickus', 'Lay on Hands', { spell: true }), 'heal_lay_on_hands');
+  assert.equal(slotForAction(manifest, 'Biggus Dickus', 'Longsword of Massive Girth', { attack: true }), 'melee_primary');
+  assert.equal(slotForAction(manifest, 'Biggus Dickus', 'Divine Smite', { crit: true }), 'signature_crit_finisher');
+  assert.equal(slotForAction(manifest, 'Biggus Dickus', 'Unknown Hexblade Curse', { spell: true }), 'spell_ranged');
+  assert.equal(slotForAction(manifest, 'Biggus Dickus', 'Mystery Flail', { attack: true }), 'melee_primary');
+
+  assert.equal(slotForAction(manifest, 'Boobington', 'Poison Spray', { spell: true }), 'spell_elemental_control');
+  assert.equal(slotForAction(manifest, 'Boobington', 'Fireball', { spell: true }), 'spell_aoe_fire');
+  assert.equal(slotForAction(manifest, 'Boobington', 'Shield', { spell: true }), 'defend_shield_ward');
+  assert.equal(slotForAction(manifest, 'Boobington', 'Misty Step', { spell: true }), 'dash_misty_hazard');
+  assert.equal(slotForAction(manifest, 'Boobington', 'Made Up Cantrip', { spell: true }), 'spell_ranged');
+
+  assert.equal(slotForAction(manifest, 'Gorlock the Queerslayer', 'Action Surge', { attack: true }), 'signature_action_surge');
+  assert.equal(slotForAction(manifest, 'Gorlock the Queerslayer', 'Second Wind', { spell: true }), 'heal_second_wind');
+  assert.equal(slotForAction(manifest, 'Gorlock the Queerslayer', 'Shove', { attack: true }), 'shove_hazard');
+  assert.equal(slotForAction(manifest, 'Gorlock the Queerslayer', 'Dodge', { attack: true }), 'dash_guard');
+  assert.equal(slotForAction(manifest, 'Gorlock the Queerslayer', 'Scimitar', { attack: true }), 'melee_primary');
+  assert.equal(slotForAction(manifest, 'Gorlock the Queerslayer', 'taking_hit', { takingHit: true }), 'taking_hit');
+  assert.equal(slotForAction(manifest, 'Gorlock the Queerslayer', 'knocked_out', { knockedOut: true }), 'knocked_out');
+  assert.equal(slotForAction(manifest, 'Gorlock the Queerslayer', 'mop_up', { mopUp: true }), 'signature_action_surge');
+});
+
+test('compilePlayback uses action-specific stills for Yäest, Biggus, Boobington, and Gorlock', () => {
+  const compiled = compilePlayback({
+    battle: partyBattle({
+      lines: [
+        'Biggus Dickus casts Bless.',
+        'Biggus Dickus invokes Sacred Weapon (+3 to hit).',
+        'Yäest of Nutrient casts Healing Word.',
+        'Gorlock the Queerslayer regains 6 HP (Healing Word).',
+        'Yäest of Nutrient inspires Biggus Dickus (1d8).',
+        "Yäest of Nutrient casts Tasha's Hideous Laughter.",
+        'Sergeant Brask resists Tasha\'s Hideous Laughter (15 vs DC 12).',
+        'Yäest of Nutrient casts Thunderwave.',
+        'Sergeant Brask fails (7 vs DC 12): 8 thunder.',
+        'Boobington casts Poison Spray.',
+        'Sergeant Brask saves (16 vs DC 12): 0 poison.',
+        'Boobington casts Shield.',
+        'Gorlock the Queerslayer uses Action Surge!',
+        'Gorlock the Queerslayer → Sergeant Brask (Club): d20 18 +5 = 23 vs AC 15 — hit. 7 bludgeoning.',
+        'Gorlock the Queerslayer regains 9 HP (Second Wind).',
+        'Yäest of Nutrient casts Made Up Ballad.',
+        'Sergeant Brask takes the Dodge action.',
+      ],
+    }),
+  }, manifest);
+  const src = (slug, file) => compiled.beats.some(b => b.slug === slug && b.asset?.src === `assets/cutins/${slug}/${file}`);
+  assert.ok(src('biggus', 'buff_sacred_aura.webp'), compiled.beats.map(b => `${b.actor}:${b.slot}:${b.asset?.src}`).join(' | '));
+  assert.ok(src('yaest', 'spell_heal_inspire.webp'));
+  assert.ok(src('yaest', 'spell_psychic_hex.webp'));
+  assert.ok(src('yaest', 'signature_lute_drop.webp'));
+  assert.ok(src('yaest', 'spell_ranged.webp'));
+  assert.ok(src('boobington', 'spell_elemental_control.webp'));
+  assert.ok(src('boobington', 'defend_shield_ward.webp'));
+  assert.ok(src('gorlock', 'signature_action_surge.webp'));
+  assert.ok(src('gorlock', 'heal_second_wind.webp'));
+  for (const url of collectBeatAssetUrls(compiled.beats).filter(u => String(u).includes('/cutins/'))) {
+    const [, slug, file] = url.match(/cutins\/([^/]+)\/([^/?]+)/) || [];
+    assert.ok(listedAssetPath(manifest, slug, file), url);
+    assert.ok(existsSync(join(root, 'assets/cutins', slug, file)), url);
+  }
 });
 
 test('battle-night auto-recap eligibility requires a resolved fight with beats and skips reduced motion', () => {
