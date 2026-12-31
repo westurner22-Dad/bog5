@@ -841,8 +841,48 @@ export const MQ2_HEAD_OFFICE_DOOR_SCENE = {
   after: { effects: [] },
   next: 'What happens to Splurt\u2019s Form 9-C and the Head Official\u2019s stamp depends on tonight.',
 };
-export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, MQ2_WORKS_CROSSROADS_SCENE, ...MQ2_CELLAR_FIGHT_SCENES, MQ2_CELLAR_AFTERMATH_SCENE, MQ2_HEAD_OFFICE_DOOR_SCENE];
-export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, MQ2_WORKS_CROSSROADS_SCENE, ...MQ2_SCULLERY_FIGHT_SCENES, ...MQ2_CELLAR_FIGHT_SCENES, MQ2_CELLAR_AFTERMATH_SCENE, MQ2_HEAD_OFFICE_DOOR_SCENE];
+// Main Quest 2, after The Frosted Glass (Night 116, mq2_head_office_door) was spoiled: Biggus's pass-key ticked in the lock and the
+// Head Official stopped writing and listened. Wes approved making the party pay for it on Dec 31 2026 ("Nah make us pay for the failure
+// somehow and progress the story"): the Head Official yanks the alarm cord and escapes through the back hatch with Splurt's Form 9-C
+// (flag mq2_official_fled_with_form, set by the logged GM step that starts this fight before Night 117 opens), leaving the stamp on the desk.
+// Two Works wardens hold the office. SRD templates with name overlays, main-quest tier (Medium AC 13), foe fix on: the Senior Works Warden is the
+// bandit captain (52 HP, two attacks), the Works Warden is the tough (32 HP). Total foe HP 84, 550 XP (Cellar Watch was 91 HP, 325 XP).
+// Map 16 x 9 of 10-ft squares. Placement follows Wes's Dec 18 2026 rule: only the Works Warden (vanguard, just inside the door) can reach the
+// back line on turn 1; the Senior Works Warden starts by the hatch 9 to 10 squares from every hero, out of reach even Dashing (6 squares + reach 1).
+// The party starts on the landing where Night 116 left them: Biggus, Boobington and Yaest at the lock, Gorlock at the frosted glass.
+// A win pays the foes' XP with the battle bonus and their purses, and sets mq2_wardens_beaten and mq2_stamp_recovered. Victory leads to the
+// chase after the Head Official (scene id mq2_official_chase, not written yet).
+export const MQ2_WARDENS_FIGHT = {
+  name: 'The Alarm Cord', place: 'The Confiscation Works \u00b7 the Head Office', bg: 'underground', time: 'Night',
+  map: { w: 16, h: 9, terrain: { '6,0': 'wall', '6,1': 'wall', '6,2': 'wall', '6,6': 'wall', '6,7': 'wall', '6,8': 'wall', '10,4': 'wall', '10,5': 'wall', '8,0': 'wall', '12,8': 'wall', '8,6': 'difficult', '12,2': 'difficult' } },
+  partyPos: [[5, 4], [5, 2], [4, 3], [4, 5]],
+  loot: { coin: 0 },
+  foes: [
+    { monster: 'tough', name: 'Works Warden', pos: [8, 4], uid: 'warden', tier: 'Medium', acAdj: 0, defeatText: 'The Works Warden sits down hard on a drift of forms and asks, very politely, for a different shift.' },
+    { monster: 'bandit_captain', name: 'Senior Works Warden', pos: [14, 4], uid: 'senior', tier: 'Medium', acAdj: 0, defeatText: 'The Senior Works Warden drops his pistol, salutes the empty hatch, and lies down in front of it.' } ],
+  opening: ['Previously: Biggus\u2019s pass-key ticked in the Head Office lock, and behind the frosted glass the Head Official stopped writing and started listening.',
+    'For one long second nothing happens. Then a bell cord behind the desk gets yanked so hard that the alarm bell over the landing nearly leaves the wall, and through the glass the small shape with the tiny spectacles sweeps Splurt\u2019s Form 9-C off the desk, tucks it under his arm and is gone through a hatch in the back wall with the speed of a man who has rehearsed this. He leaves his stamp on the desk, which, for a man who loves stamps, must have hurt.',
+    'The office door bangs open before anyone can try the key again. A Works Warden in a grey coat comes through the side room at 8, 4 with a mace, already shouting the relevant regulation, while the Senior Works Warden plants himself by the hatch at 14, 4 with a pistol and the calm of a man paid by the hour. The office wall runs along 6, 0 to 6, 2, where the frosted pane is, and 6, 6 to 6, 8, with the doorway open between them. The desk at 10, 4 and 10, 5 and the filing cabinets at 8, 0 and 12, 8 are in the way, and drifts of spilled forms at 8, 6 and 12, 2 are slippery going.',
+    'The party is on the landing: Biggus at 5, 4 with the key still in his hand, Boobington at 4, 3 and Y\u00e4est at 4, 5 right behind him, and Gorlock at 5, 2 with his nose still on the glass. It is a **main-quest fight**, round 1 tonight, then new orders. Set where you move, what you do, and a standing order for when things go wrong.'],
+  quote: { who: 'The Senior Works Warden, over the clanging bell', text: '\u201cThe Head Official has stepped out. Please take a number. The number is this pistol.\u201d' },
+  victory: 'The bell finally stops, the wardens are sitting on their own paperwork, and the Head Official\u2019s stamp is still on the desk. The hatch in the back wall hangs open, and somewhere beyond it small, hurried footsteps are getting away with Splurt\u2019s Form 9-C.',
+  victoryNext: 'mq2_official_chase',
+  previously: {},
+};
+export const MQ2_WARDENS_FIGHT_ROUNDS = 10; // one scene per round, the GM opens the next each night
+export const MQ2_WARDENS_FIGHT_SCENES = Array.from({ length: MQ2_WARDENS_FIGHT_ROUNDS }, (_, i) => {
+  const r = i + 1, f = MQ2_WARDENS_FIGHT;
+  return {
+    id: 'mq2_wardens_battle_' + r, adventure: 'a1', quest: MAIN_QUEST_2_ID, battle: true, title: r === 1 ? f.name : f.name + ' (cont.)', place: f.place, bg: f.bg, time: f.time,
+    prose: r === 1 ? [...f.opening] : [...(f.previously?.[r] ? [f.previously[r]] : []), 'The fight (' + f.name + ') goes on in the Head Office. The table has stopped for new orders: set where you move, what you do, and a standing order for when things go wrong. The fight picks up where it stopped and plays to the end of that round, then the table stops again.'],
+    ...(r === 1 ? { quote: f.quote } : {}),
+    moves: [], freeDc: 14, absentText: 'Fights on their preset stance.',
+    after: { victory: { effects: [{ flag: 'mq2_wardens_beaten', flagText: 'the Works wardens are beaten and the Head Office is the party\u2019s' }, { flag: 'mq2_stamp_recovered', flagText: 'the party picked up the Head Official\u2019s stamp from his desk' }] } },
+    next: 'The fight goes on. Orders for the next round are due after this one resolves.',
+  };
+});
+export const MQ2_SCENES = [MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, MQ2_WORKS_CROSSROADS_SCENE, ...MQ2_CELLAR_FIGHT_SCENES, MQ2_CELLAR_AFTERMATH_SCENE, MQ2_HEAD_OFFICE_DOOR_SCENE, ...MQ2_WARDENS_FIGHT_SCENES];
+export const GUILD_BOARD_SCENES = [GUILD_BOARD_DAY_SCENE, CELLAR_RETURN_SCENE, CELLAR_MORNING_SCENE, TANKARD_EVENING_SCENE, MQ2_EMPTY_WAGON_SCENE, MQ2_ALE_ROAD_SCENE, MQ2_GREY_VILLAGE_SCENE, MQ2_DELIVERY_DOOR_SCENE, MQ2_SORTING_LINE_SCENE, MQ2_INSTRUMENT_VAULT_SCENE, MQ2_GOOD_LUTE_SCENE, MQ2_MOP_MARKS_SCENE, MQ2_SCULLERY_DOORS_SCENE, MQ2_SCULLERY_RESCUE_SCENE, MQ2_WORKS_CROSSROADS_SCENE, ...MQ2_SCULLERY_FIGHT_SCENES, ...MQ2_CELLAR_FIGHT_SCENES, MQ2_CELLAR_AFTERMATH_SCENE, MQ2_HEAD_OFFICE_DOOR_SCENE, ...MQ2_WARDENS_FIGHT_SCENES];
 
 export const TOWN_LOOT = {
   fenwick: { shop: 'fenwick', typical: 'Common village stock; two potions of healing; no uncommon magic.', coinHint: 'A light purse if a job pays in town, 1\u20132 gp each.' },
